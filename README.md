@@ -5,7 +5,7 @@
 <h1 align="center">clip2copy</h1>
 <p align="center"><i><b>auto-copy macOS screenshots + recordings to clipboard (+ rename)</b></i></p>
 <p><kbd>brew tap vdutts7/tap && brew update && brew install vdutts7/tap/clip2copy</kbd></p>
-<p align="center"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>4</kbd> → <kbd>⌘</kbd><kbd>V</kbd></p>
+<p align="center"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>4</kbd> / <kbd>⌘</kbd><kbd>⇧</kbd><kbd>5</kbd> → <kbd>⌘</kbd><kbd>V</kbd></p>
 
 <p align="center">
 <a href="https://github.com/vdutts7/clip2copy">
@@ -24,61 +24,74 @@
 |---|---|---|
 | file on disk | yes | yes |
 | clipboard after save | no (Sequoia breaks osascript PNG) | yes (PNG image / MOV file URL) |
-| rename on save | macOS `Screenshot …` / `Screen Recording …` | optional `a1b2c3.png` / `sr-a1b2c3.mov` |
-| screenshot folder | System Settings | wizard sets `com.apple.screencapture location` (shared with recordings) |
+| rename on save | `Screenshot …` / `Screen Recording …` | optional `a1b2c3.png` / `sr-a1b2c3.mov` |
+| save folder | System Settings | wizard sets `com.apple.screencapture location` (shared) |
 
 ```bash
-# ⌘⇧4 → ~/Downloads/Screenshot ….png → optional rename → NSPasteboard PNG → ⌘V
-# ⌘⇧5 record → ~/Downloads/Screen Recording ….mov → optional sr-****.mov → file URL → ⌘V
+# ⌘⇧4 → Screenshot ….png → optional rename → NSPasteboard PNG → ⌘V
+# ⌘⇧5 record → Screen Recording ….mov → optional sr-a1b2c3.mov → file URL → ⌘V
 # fswatch watches the shared save folder
 ```
 
 ## Issue
 
-- macOS writes screenshots to disk
-- clipboard is a *separate* step + everything post-Sequoia = common PNG paste paths fail
+- macOS writes captures to disk
+
+- clipboard is a separate step
+
+- post-Sequoia PNG paste paths commonly fail
 
 - multiple failure modes without `clip2copy`:
+
   - ❌ `osascript` PNG clipboard broken on Sequoia 15+:
-    - `NSPasteboard` via Swift is the stable path (official docs → https://developer.apple.com/documentation/AppKit/NSPasteboard)
-  - ❌ built-in capture-to-clipboard **skips** the file:
-    - `⌘⌃⇧4` gives clipboard only, **not both disk + paste**
-  - ❌ watcher pointed at **wrong** folder:
-    - macOS save location + fswatch path **must match**
+    - `NSPasteboard` via Swift is the stable path
+    - docs: https://developer.apple.com/documentation/AppKit/NSPasteboard
+
+  - ❌ built-in capture-to-clipboard skips the file:
+    - `⌘⌃⇧4` / toolbar Save to Clipboard = clipboard only, not disk + paste
+
+  - ❌ watcher pointed at wrong folder:
+    - macOS save location + fswatch path must match
+
+  - ❌ recordings land with the long default name:
+    - location is shared; `com.apple.screencapture name` rewrites both prefixes to one string
+    - clip2copy renames `Screen Recording*.mov` to `sr-a1b2c3.mov` after settle
+
+  - ❌ pasting a recording as raw bytes / PNG UTI:
+    - MOV goes on the pasteboard as a file URL (`NSURL`), not image bytes
 
 ## Setup
 
-One time:
 ```bash
 brew tap vdutts7/tap
 brew update
 brew install vdutts7/tap/clip2copy
 clip2copy setup
-```
-`clip2copy setup`:
-- screenshot/recording save location (e.g. Downloads/Desktop/custom path)
-- (optional) rename screenshots (e.g. `3n1xm9y2.png` / `ss-3n1xm9y2.png`)
-- (optional) rename recordings (e.g. `sr-3n1xm9y2.mov`)
-- (optional) copy recordings to clipboard as file URL
-- (optional) shadow selection
-- writes to → `$HOME/.config/clip2copy/config.json`.
-
-then:
-```bash
 brew services start clip2copy
 ```
 
+`clip2copy setup` writes `~/.config/clip2copy/config.json`:
 
-Day to day use:
+- save location (Downloads / Desktop / custom)
+
+- optional screenshot rename + prefix
+
+- optional recording rename (`sr` default) + file-URL clipboard
+
+- optional drop-shadow
+
+## Usage
 
 ```bash
-# ⌘+⇧+4 , ⌘V
+# ⌘⇧4 then ⌘V — watcher copies PNG; optional rename to a1b2c3.png
+# ⌘⇧5 record then stop — watcher settles MOV; optional sr-a1b2c3.mov + file-URL copy
+
 clip2copy ~/Downloads/a1b2c3.png
+clip2copy ~/Downloads/sr-a1b2c3.mov
 clip2copy status
 brew services list | rg clip2copy
-tail -f $(brew --prefix)/var/log/clip2copy.log
+tail -f "$(brew --prefix)/var/log/clip2copy.log"
 ```
-
 
 ## Config
 
@@ -88,10 +101,10 @@ tail -f $(brew --prefix)/var/log/clip2copy.log
 |---|---|---|---|
 | location | `config set location …` | `~/Downloads` | watch dir + macOS override (shots + recordings) |
 | rename | `config set rename on\|off` | on | off keeps macOS screenshot name |
-| renamePrefix | `config set prefix …` | none | Enter in wizard → `a1b2c3.png` |
+| renamePrefix | `config set prefix …` | none | wizard Enter → `a1b2c3.png` |
 | recordRename | `config set record-rename on\|off` | on | off keeps `Screen Recording ….mov` |
 | recordPrefix | `config set record-prefix …` | `sr` | → `sr-a1b2c3.mov` |
-| recordClipboard | `config set record-clipboard on\|off` | on | file URL on pasteboard (not raw bytes) |
+| recordClipboard | `config set record-clipboard on\|off` | on | file URL on pasteboard |
 | disableShadow | `config set shadow on\|off` | on | `com.apple.screencapture disable-shadow` |
 
 ```bash
@@ -108,16 +121,20 @@ brew services restart clip2copy
 
 | problem | fix | stability | why |
 |---|---|---|---|
-| tap shows old formula | `brew update` before install | stable | Homebrew caches tap refs |
-| config change ignored | `brew services restart clip2copy` | stable | launchd loads watcher script at start |
-| paste empty after shot | check `brew services list` | stable | watcher must be `started` not `error` |
+| tap shows old formula | `brew update` before install/upgrade | stable | Homebrew caches tap refs |
+| config change ignored | `brew services restart clip2copy` | stable | launchd loads watcher at start |
+| paste empty after shot | `brew services list` → must be `started` | stable | watcher not running |
+| recording still long name | `record-rename on` + restart service | stable | PNG rename keys do not cover MOV |
+| MOV paste odd in some apps | expect file/attachment paste, not inline video | stable | file URL, not PNG bytes |
+| both types share one folder | intentional; one `location` key | stable | macOS screencapture location is shared |
+| do not set `screencapture name` | use clip2copy prefixes instead | stable | one defaults name rewrites shot + recording prefixes |
 
 ## Tools Used
 
 <img src="https://img.shields.io/badge/Swift-F05138?style=for-the-badge&logo=swift&logoColor=white" alt="Swift"/>
-<br/>
+
 <img src="https://img.shields.io/badge/fswatch-000000?style=for-the-badge" alt="fswatch"/>
-<br/>
+
 <img src="https://img.shields.io/badge/NSPasteboard-000000?style=for-the-badge" alt="NSPasteboard"/>
 
 ## Contact
