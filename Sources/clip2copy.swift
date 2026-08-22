@@ -6,7 +6,7 @@ import Foundation
 /// Source: https://github.com/vdutts7/clip2copy
 /// License: MIT
 
-let VERSION = "1.3.4"
+let VERSION = "1.4.0"
 let AUTHOR = "vdutts7"
 let HOMEPAGE = "https://vd7.io"
 let REPO = "https://github.com/vdutts7/clip2copy"
@@ -16,12 +16,26 @@ struct Clip2CopyConfig: Codable {
     var rename: Bool
     var renamePrefix: String
     var disableShadow: Bool
+    var recordRename: Bool
+    var recordPrefix: String
+    var recordClipboard: Bool
 
-    init(location: String, rename: Bool, renamePrefix: String = "", disableShadow: Bool) {
+    init(
+        location: String,
+        rename: Bool,
+        renamePrefix: String = "",
+        disableShadow: Bool,
+        recordRename: Bool = true,
+        recordPrefix: String = "sr",
+        recordClipboard: Bool = true
+    ) {
         self.location = location
         self.rename = rename
         self.renamePrefix = renamePrefix
         self.disableShadow = disableShadow
+        self.recordRename = recordRename
+        self.recordPrefix = recordPrefix
+        self.recordClipboard = recordClipboard
     }
 
     init(from decoder: Decoder) throws {
@@ -30,6 +44,9 @@ struct Clip2CopyConfig: Codable {
         rename = try c.decode(Bool.self, forKey: .rename)
         renamePrefix = try c.decodeIfPresent(String.self, forKey: .renamePrefix) ?? ""
         disableShadow = try c.decode(Bool.self, forKey: .disableShadow)
+        recordRename = try c.decodeIfPresent(Bool.self, forKey: .recordRename) ?? true
+        recordPrefix = try c.decodeIfPresent(String.self, forKey: .recordPrefix) ?? "sr"
+        recordClipboard = try c.decodeIfPresent(Bool.self, forKey: .recordClipboard) ?? true
     }
 
     func encode(to encoder: Encoder) throws {
@@ -38,10 +55,14 @@ struct Clip2CopyConfig: Codable {
         try c.encode(rename, forKey: .rename)
         try c.encode(renamePrefix, forKey: .renamePrefix)
         try c.encode(disableShadow, forKey: .disableShadow)
+        try c.encode(recordRename, forKey: .recordRename)
+        try c.encode(recordPrefix, forKey: .recordPrefix)
+        try c.encode(recordClipboard, forKey: .recordClipboard)
     }
 
     enum CodingKeys: String, CodingKey {
         case location, rename, renamePrefix, disableShadow
+        case recordRename, recordPrefix, recordClipboard
     }
 
     static func defaultLocation() -> String {
@@ -70,7 +91,10 @@ struct Clip2CopyConfig: Codable {
             location: defaultLocation(),
             rename: true,
             renamePrefix: "",
-            disableShadow: true
+            disableShadow: true,
+            recordRename: true,
+            recordPrefix: "sr",
+            recordClipboard: true
         )
     }
 
@@ -188,6 +212,11 @@ func renameExample(_ prefix: String) -> String {
     prefix.isEmpty ? "a1b2c3.png" : "\(prefix)-a1b2c3.png"
 }
 
+func recordRenameExample(_ prefix: String) -> String {
+    let p = prefix.isEmpty ? "sr" : prefix
+    return "\(p)-a1b2c3.mov"
+}
+
 func prefixDisplay(_ prefix: String) -> String {
     prefix.isEmpty ? "(none)" : prefix
 }
@@ -229,10 +258,10 @@ func validateLocation(_ input: String, createIfMissing: Bool = true) throws -> S
 
 func printUsage() {
     print("""
-    clip2copy - auto-copy macOS screenshots to clipboard
+    clip2copy - auto-copy macOS screenshots + screen recordings
 
     Usage:
-      clip2copy <path-to.png>              Copy a PNG to the clipboard
+      clip2copy <path-to.png|.mov>         Copy PNG (image) or MOV (file URL) to clipboard
       clip2copy setup                      Interactive setup wizard
       clip2copy config show                Show saved + system settings
       clip2copy config get <key>           Print one value (for scripts)
@@ -248,11 +277,16 @@ func printUsage() {
       rename         on | off
       prefix         optional prefix when rename on (Enter/none → a1b2c3.png)
       shadow         on | off   (drop shadow on screenshots)
+      record-rename  on | off   (Screen Recording → short name)
+      record-prefix  e.g. sr → sr-a1b2c3.mov
+      record-clipboard on | off (file-URL paste after recording saves)
 
     Notes:
       setup/config apply override macOS screenshot save location via
       com.apple.screencapture — same as System Settings > Screenshots.
+      That location is shared with screen recordings.
       Default macOS location when unset: ~/Desktop
+      Do not set com.apple.screencapture name — it rewrites both prefixes.
 
     Author: \(AUTHOR) (\(HOMEPAGE))
     Source: \(REPO)
@@ -270,13 +304,20 @@ func renameLabel(_ config: Clip2CopyConfig) -> String {
     return "off (keep macOS Screenshot….png)"
 }
 
+func recordRenameLabel(_ config: Clip2CopyConfig) -> String {
+    if config.recordRename {
+        return "on (e.g. \(recordRenameExample(config.recordPrefix)))"
+    }
+    return "off (keep macOS Screen Recording….mov)"
+}
+
 func cmdConfigValidate(_ key: String, _ value: String) throws {
     switch key {
     case "location":
         _ = try validateLocation(value, createIfMissing: true)
-    case "prefix":
+    case "prefix", "record-prefix":
         _ = try validatePrefix(value)
-    case "rename", "shadow":
+    case "rename", "shadow", "record-rename", "record-clipboard":
         _ = try parseBool(value)
     default:
         throw ConfigError.invalidKey(key)
@@ -376,11 +417,37 @@ func cmdSetupPlain() throws {
 
     let shadow = promptYesNo("Drop window shadow on screenshots?", default: existing?.disableShadow ?? true)
 
+    print("""
+    Rename screen recordings to short names?
+      yes → e.g. \(recordRenameExample(existing?.recordPrefix ?? "sr"))
+      no  → keep macOS name (Screen Recording 2026-07-07 at 5.30.00 PM.mov)
+    """)
+    let recordRename = promptYesNo("Rename screen recordings", default: existing?.recordRename ?? true)
+    var recordPrefix = existing?.recordPrefix ?? "sr"
+    if recordRename {
+        while true {
+            print("Recording prefix (e.g. sr → sr-a1b2c3.mov) [\(recordPrefix)]: ", terminator: "")
+            fflush(stdout)
+            let candidate = (readLine()?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? recordPrefix
+            do {
+                recordPrefix = try validatePrefix(candidate)
+                if recordPrefix.isEmpty { recordPrefix = "sr" }
+                break
+            } catch {
+                print("🔴 \(error)")
+            }
+        }
+    }
+    let recordClipboard = promptYesNo("Copy recordings to clipboard (file URL)?", default: existing?.recordClipboard ?? true)
+
     let config = Clip2CopyConfig(
         location: location,
         rename: rename,
         renamePrefix: prefix,
-        disableShadow: shadow
+        disableShadow: shadow,
+        recordRename: recordRename,
+        recordPrefix: recordPrefix,
+        recordClipboard: recordClipboard
     )
     try config.save()
     try ScreenshotSettings.apply(config: config)
@@ -389,7 +456,9 @@ func cmdSetupPlain() throws {
     🟢 clip2copy configured
 
       Save location : \(config.location)
-      Rename files  : \(renameLabel(config))
+      Rename shots  : \(renameLabel(config))
+      Rename recs   : \(recordRenameLabel(config))
+      Rec clipboard : \(config.recordClipboard ? "on (file URL)" : "off")
       Drop shadow   : \(config.disableShadow ? "yes" : "no")
       Config file   : \(Clip2CopyConfig.configURL().path)
 
@@ -411,6 +480,9 @@ func cmdConfigShow() {
     print("location    : \(config.location)")
     print("rename      : \(renameLabel(config))")
     print("prefix      : \(prefixDisplay(config.renamePrefix))")
+    print("record-rename : \(recordRenameLabel(config))")
+    print("record-prefix : \(prefixDisplay(config.recordPrefix.isEmpty ? "sr" : config.recordPrefix))")
+    print("record-clipboard : \(config.recordClipboard ? "on" : "off")")
     print("shadow off  : \(config.disableShadow)")
     print("")
     print("macOS screencapture")
@@ -442,6 +514,12 @@ func cmdConfigGet(_ key: String) throws {
         print(config.disableShadow ? "1" : "0")
     case "prefix":
         print(config.renamePrefix)
+    case "record-rename":
+        print(config.recordRename ? "1" : "0")
+    case "record-prefix":
+        print(config.recordPrefix.isEmpty ? "sr" : config.recordPrefix)
+    case "record-clipboard":
+        print(config.recordClipboard ? "1" : "0")
     case "macos-location":
         print(ScreenshotSettings.effectiveLocation())
     case "config-path":
@@ -462,11 +540,22 @@ func cmdConfigSet(_ key: String, _ value: String) throws {
         config.renamePrefix = try validatePrefix(value)
     case "shadow":
         config.disableShadow = try parseBool(value)
+    case "record-rename":
+        config.recordRename = try parseBool(value)
+    case "record-prefix":
+        let p = try validatePrefix(value)
+        config.recordPrefix = p.isEmpty ? "sr" : p
+    case "record-clipboard":
+        config.recordClipboard = try parseBool(value)
     default:
         throw ConfigError.invalidKey(key)
     }
     if config.rename {
         config.renamePrefix = try validatePrefix(config.renamePrefix)
+    }
+    if config.recordRename {
+        let p = try validatePrefix(config.recordPrefix)
+        config.recordPrefix = p.isEmpty ? "sr" : p
     }
     try config.save()
     if !isNoApply() {
@@ -498,6 +587,9 @@ func cmdStatus() {
     print("in sync     : \(aligned ? "yes" : "no — run: clip2copy config apply")")
     print("rename      : \(renameLabel(config))")
     print("prefix      : \(prefixDisplay(config.renamePrefix))")
+    print("record-rename : \(recordRenameLabel(config))")
+    print("record-prefix : \(prefixDisplay(config.recordPrefix.isEmpty ? "sr" : config.recordPrefix))")
+    print("record-clipboard : \(config.recordClipboard ? "on" : "off")")
     print("config      : \(Clip2CopyConfig.configURL().path)")
 
     let svc = Shell.run("/bin/zsh", ["-lc", "brew services list 2>/dev/null | grep clip2copy || true"])
@@ -508,14 +600,26 @@ func cmdStatus() {
     }
 }
 
-func cmdCopy(_ path: String) -> Int32 {
-    let expanded = expandPath(path)
-    guard FileManager.default.isReadableFile(atPath: expanded) else {
-        fputs("clip2copy: not readable: \(expanded)\n", stderr)
+func isMoviePath(_ path: String) -> Bool {
+    let ext = (path as NSString).pathExtension.lowercased()
+    return ext == "mov" || ext == "mp4" || ext == "m4v"
+}
+
+func cmdCopyFileURL(_ path: String) -> Int32 {
+    let url = URL(fileURLWithPath: path)
+    let pb = NSPasteboard.general
+    pb.clearContents()
+    guard pb.writeObjects([url as NSURL]) else {
+        fputs("clip2copy: pasteboard file-URL write failed\n", stderr)
         return 1
     }
-    guard let data = try? Data(contentsOf: URL(fileURLWithPath: expanded)) else {
-        fputs("clip2copy: read failed: \(expanded)\n", stderr)
+    print("copied")
+    return 0
+}
+
+func cmdCopyPNG(_ path: String) -> Int32 {
+    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+        fputs("clip2copy: read failed: \(path)\n", stderr)
         return 1
     }
     let pb = NSPasteboard.general
@@ -524,8 +628,8 @@ func cmdCopy(_ path: String) -> Int32 {
         print("copied")
         return 0
     }
-    guard let img = NSImage(contentsOfFile: expanded) else {
-        fputs("clip2copy: decode failed: \(expanded)\n", stderr)
+    guard let img = NSImage(contentsOfFile: path) else {
+        fputs("clip2copy: decode failed: \(path)\n", stderr)
         return 1
     }
     guard pb.writeObjects([img]) else {
@@ -534,6 +638,23 @@ func cmdCopy(_ path: String) -> Int32 {
     }
     print("copied")
     return 0
+}
+
+func cmdCopy(_ path: String) -> Int32 {
+    let expanded = expandPath(path)
+    guard FileManager.default.isReadableFile(atPath: expanded) else {
+        fputs("clip2copy: not readable: \(expanded)\n", stderr)
+        return 1
+    }
+    if isMoviePath(expanded) {
+        return cmdCopyFileURL(expanded)
+    }
+    let ext = (expanded as NSString).pathExtension.lowercased()
+    guard ext == "png" || ext.isEmpty else {
+        fputs("clip2copy: unsupported type: \(expanded)\n", stderr)
+        return 1
+    }
+    return cmdCopyPNG(expanded)
 }
 
 func main() -> Int32 {

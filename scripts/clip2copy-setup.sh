@@ -89,6 +89,7 @@ VERSION="$("$CLIP" --version 2>/dev/null | awk 'NR==1{print $2}')"
 CONFIG_PATH="$("$CLIP" config get config-path 2>/dev/null || echo "$HOME/.config/clip2copy/config.json")"
 EXISTING_LOC="$("$CLIP" config get location 2>/dev/null || true)"
 EXISTING_PREFIX="$("$CLIP" config get prefix 2>/dev/null || echo ss)"
+EXISTING_RECORD_PREFIX="$("$CLIP" config get record-prefix 2>/dev/null || echo sr)"
 
 export VERSION MACOS_LOC
 
@@ -169,6 +170,34 @@ fi
 
 "$CLIP" config set rename "$RENAME"
 [[ "$RENAME" == "on" ]] && "$CLIP" config set prefix "$PREFIX"
+
+RECORD_RENAME="off"
+RECORD_PREFIX="$EXISTING_RECORD_PREFIX"
+"$PY" - <<'PY' | tui
+import json
+print(json.dumps({"boxes": [{"type": "list", "title": "SCREEN RECORDINGS", "title_color": "cyan", "items": [
+    {"prefix": "● ", "label": "sr-random.mov", "description": "e.g. sr-a1b2c3.mov"},
+    {"prefix": "● ", "label": "keep off", "description": "macOS Screen Recording name"},
+]}]}))
+PY
+if prompt_yn "Rename screen recordings" "y"; then
+  RECORD_RENAME="on"
+  while true; do
+    prompt "Recording prefix" "$EXISTING_RECORD_PREFIX"
+    RECORD_PREFIX="$REPLY"
+    [[ -z "$RECORD_PREFIX" ]] && RECORD_PREFIX="sr"
+    validate_or_error record-prefix "$RECORD_PREFIX" && break
+  done
+fi
+"$CLIP" config set record-rename "$RECORD_RENAME"
+[[ "$RECORD_RENAME" == "on" ]] && "$CLIP" config set record-prefix "$RECORD_PREFIX"
+
+RECORD_CLIP="off"
+if prompt_yn "Copy recordings to clipboard (file URL)" "y"; then
+  RECORD_CLIP="on"
+fi
+"$CLIP" config set record-clipboard "$RECORD_CLIP"
+
 "$PY" - <<'PY' | tui
 import json
 print(json.dumps({"boxes": [{"title": "SHADOW", "title_color": "cyan", "fields": [
@@ -183,18 +212,26 @@ unset CLIP2COPY_QUIET CLIP2COPY_NO_APPLY
 FINAL_LOC="$("$CLIP" config get location)"
 RENAME_L="$("$CLIP" config get rename)"
 PREFIX_L="$("$CLIP" config get prefix)"
+RECORD_RENAME_L="$("$CLIP" config get record-rename)"
+RECORD_PREFIX_L="$("$CLIP" config get record-prefix)"
+RECORD_CLIP_L="$("$CLIP" config get record-clipboard)"
 SHADOW_L="$("$CLIP" config get shadow)"
 
-export FINAL_LOC RENAME_L PREFIX_L SHADOW_L CONFIG_PATH
+export FINAL_LOC RENAME_L PREFIX_L RECORD_RENAME_L RECORD_PREFIX_L RECORD_CLIP_L SHADOW_L CONFIG_PATH
 
 "$PY" - <<'PY' | tui
 import json, os
 rename_on = os.environ.get("RENAME_L") == "1"
 prefix = os.environ.get("PREFIX_L", "ss")
 rename_val = f"on ({prefix}-<hex>.png)" if rename_on else "off"
+rec_on = os.environ.get("RECORD_RENAME_L") == "1"
+rprefix = os.environ.get("RECORD_PREFIX_L", "sr")
+rec_val = f"on ({rprefix}-<hex>.mov)" if rec_on else "off"
 fields = [
     {"id": "location", "value": os.environ.get("FINAL_LOC", "")},
     {"id": "rename", "value": rename_val},
+    {"id": "recordings", "value": rec_val},
+    {"id": "record_clipboard", "value": "on" if os.environ.get("RECORD_CLIP_L") == "1" else "off"},
     {"id": "shadow", "value": "on" if os.environ.get("SHADOW_L") == "1" else "off"},
     {"id": "config", "value": os.environ.get("CONFIG_PATH", ""), "role": "output"},
     {"id": "status", "level": "ok", "message": "run: brew services restart clip2copy"},

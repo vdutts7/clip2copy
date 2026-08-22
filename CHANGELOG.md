@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.4.0
+
+### Added
+
+- **Screen recordings.** Watcher matches `Screen Recording*.mov`, settles until size is stable, optionally renames to `sr-<hex>.mov` (configurable `record-prefix`), optionally copies to clipboard as a **file URL** (`NSPasteboard.writeObjects([NSURL])`).
+- **Config keys:** `record-rename`, `record-prefix` (default `sr`), `record-clipboard`.
+- **Setup / TUI** prompts for recording rename + clipboard.
+
+### Notes
+
+- PNG path unchanged (raw PNG / `NSImage` fallback).
+- Do not set `com.apple.screencapture name` — macOS applies one prefix to both shots and recordings.
+- Save location remains shared (`com.apple.screencapture location`).
+
 ## v1.3.4
 
 ### Fixed

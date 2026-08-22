@@ -1,5 +1,5 @@
 #!/usr/bin/env zsh
-# clip2copy-watch — fswatch loop: detect screenshot PNGs, rename, copy to clipboard
+# clip2copy-watch — fswatch loop: screenshots (PNG) + screen recordings (MOV)
 
 FSWATCH="${CLIP2COPY_FSWATCH:-$(command -v fswatch 2>/dev/null)}"
 CLIP="${CLIP2COPY_BIN:-$(command -v clip2copy 2>/dev/null)}"
@@ -27,14 +27,20 @@ else
 fi
 RENAME="$("$CLIP" config get rename 2>/dev/null || true)"
 PREFIX="$("$CLIP" config get prefix 2>/dev/null || true)"
+RECORD_RENAME="$("$CLIP" config get record-rename 2>/dev/null || true)"
+RECORD_PREFIX="$("$CLIP" config get record-prefix 2>/dev/null || true)"
+RECORD_CLIPBOARD="$("$CLIP" config get record-clipboard 2>/dev/null || true)"
 WATCH="${WATCH:-$HOME/Desktop}"
 RENAME="${RENAME:-1}"
+RECORD_RENAME="${RECORD_RENAME:-1}"
+RECORD_PREFIX="${RECORD_PREFIX:-sr}"
+RECORD_CLIPBOARD="${RECORD_CLIPBOARD:-1}"
 
 [[ -d "$WATCH" ]] || { print -u2 "clip2copy-watch: watch dir missing: $WATCH"; exit 1 }
-print -u2 "clip2copy-watch: watching $WATCH rename=$RENAME prefix=${PREFIX:-none}"
+print -u2 "clip2copy-watch: watching $WATCH rename=$RENAME prefix=${PREFIX:-none} record-rename=$RECORD_RENAME record-prefix=$RECORD_PREFIX record-clipboard=$RECORD_CLIPBOARD"
 
-# fswatch often emits regular space; macOS screenshot names use U+202F before AM/PM
-resolve_screenshot_path() {
+# fswatch often emits regular space; macOS screenshot/recording names use U+202F before AM/PM
+resolve_capture_path() {
   local f="$1"
   [[ -f "$f" ]] && { print -r -- "$f"; return 0 }
 
@@ -54,6 +60,53 @@ screenshot_like() {
   return 0
 }
 
+recording_like() {
+  local base="$(basename "$1")"
+  [[ "$base" == *.mov || "$base" == *.MOV ]] || return 1
+  [[ "$base" == "Screen Recording"* ]] || return 1
+  [[ "$base" == .* ]] && return 1
+  return 0
+}
+
+# Wait until size is stable. Recordings grow for seconds; require longer dwell.
+settle_file() {
+  local f="$1"
+  local dwell="${2:-0.1}"
+  local stable_needed="${3:-2}"
+  local prev=-1 cur=0 stable=0
+  local waits=0
+  local max_waits=600  # 600 * dwell; ~150s at 0.25s
+  while (( stable < stable_needed )); do
+    [[ -f "$f" ]] || return 1
+    prev=$cur
+    sleep "$dwell"
+    cur=$(/usr/bin/stat -f%z "$f" 2>/dev/null || print -r -- 0)
+    [[ -n "$cur" ]] || cur=0
+    if [[ "$prev" == "$cur" && "$cur" != "0" ]]; then
+      (( stable++ ))
+    else
+      stable=0
+    fi
+    (( waits++ ))
+    (( waits >= max_waits )) && return 1
+  done
+  return 0
+}
+
+unique_name() {
+  local dir="$1" prefix="$2" ext="$3"
+  local hex newf
+  while true; do
+    hex="$(/usr/bin/openssl rand -hex 6)"
+    if [[ -n "$prefix" ]]; then
+      newf="$dir/${prefix}-${hex}.${ext}"
+    else
+      newf="$dir/${hex}.${ext}"
+    fi
+    [[ -e "$newf" ]] || { print -r -- "$newf"; return 0 }
+  done
+}
+
 copy_to_clipboard() {
   local target="$1"
   if "$CLIP" "$target"; then
@@ -64,33 +117,51 @@ copy_to_clipboard() {
   return 1
 }
 
-"$FSWATCH" "$WATCH" | while read -r f; do
-  screenshot_like "$f" || continue
-  f="$(resolve_screenshot_path "$f")" || continue
+handle_screenshot() {
+  local f="$1"
+  settle_file "$f" 0.1 2 || return 0
+  [[ -f "$f" ]] || return 0
 
-  prev=0
-  cur=1
-  while [[ "$prev" != "$cur" ]]; do
-    prev=$cur
-    sleep 0.1
-    cur=$(/usr/bin/stat -f%z "$f" 2>/dev/null || print -r -- 0)
-  done
-  [[ -f "$f" ]] || continue
+  copy_to_clipboard "$f" || return 0
 
-  copy_to_clipboard "$f" || continue
+  [[ "$RENAME" == "1" ]] || return 0
 
-  [[ "$RENAME" == "1" ]] || continue
-
-  dir="${f:h}"
-  hex="$(/usr/bin/openssl rand -hex 6)"
-  if [[ -n "$PREFIX" ]]; then
-    newf="$dir/${PREFIX}-${hex}.png"
-  else
-    newf="$dir/${hex}.png"
-  fi
+  local dir="${f:h}" newf
+  newf="$(unique_name "$dir" "$PREFIX" "png")"
   if /bin/mv -- "$f" "$newf"; then
     print -u2 "clip2copy-watch: renamed $newf"
   else
     print -u2 "clip2copy-watch: rename skipped (copied already) $f"
+  fi
+}
+
+handle_recording() {
+  local f="$1"
+  # longer settle: recordings write for the full capture duration
+  settle_file "$f" 0.25 4 || return 0
+  [[ -f "$f" ]] || return 0
+
+  if [[ "$RECORD_CLIPBOARD" == "1" ]]; then
+    copy_to_clipboard "$f" || true
+  fi
+
+  [[ "$RECORD_RENAME" == "1" ]] || return 0
+
+  local dir="${f:h}" newf
+  newf="$(unique_name "$dir" "${RECORD_PREFIX:-sr}" "mov")"
+  if /bin/mv -- "$f" "$newf"; then
+    print -u2 "clip2copy-watch: renamed $newf"
+  else
+    print -u2 "clip2copy-watch: rename skipped $f"
+  fi
+}
+
+"$FSWATCH" "$WATCH" | while read -r f; do
+  if screenshot_like "$f"; then
+    f="$(resolve_capture_path "$f")" || continue
+    handle_screenshot "$f"
+  elif recording_like "$f"; then
+    f="$(resolve_capture_path "$f")" || continue
+    handle_recording "$f"
   fi
 done

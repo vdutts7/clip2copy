@@ -3,7 +3,7 @@
 <img src="https://raw.githubusercontent.com/vdutts7/squircle/main/webp/cmd.webp" alt="logo" width="80" height="80" />
 
 <h1 align="center">clip2copy</h1>
-<p align="center"><i><b>auto-copy macOS screenshots to clipboard (+ rename)</b></i></p>
+<p align="center"><i><b>auto-copy macOS screenshots + recordings to clipboard (+ rename)</b></i></p>
 <p><kbd>brew tap vdutts7/tap && brew update && brew install vdutts7/tap/clip2copy</kbd></p>
 <p align="center"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>4</kbd> → <kbd>⌘</kbd><kbd>V</kbd></p>
 
@@ -23,13 +23,14 @@
 | | macOS default | clip2copy |
 |---|---|---|
 | file on disk | yes | yes |
-| clipboard after save | no (Sequoia breaks osascript PNG) | yes |
-| rename on save | macOS `Screenshot …` name | optional `a1b2c3.png` or `ss-a1b2c3.png` |
-| screenshot folder | System Settings | wizard sets `com.apple.screencapture location` |
+| clipboard after save | no (Sequoia breaks osascript PNG) | yes (PNG image / MOV file URL) |
+| rename on save | macOS `Screenshot …` / `Screen Recording …` | optional `a1b2c3.png` / `sr-a1b2c3.mov` |
+| screenshot folder | System Settings | wizard sets `com.apple.screencapture location` (shared with recordings) |
 
 ```bash
-# ⌘⇧4 → ~/Downloads/Screenshot 2026-07-07 at 5.30.00 PM.png
-# fswatch → optional rename → NSPasteboard → ⌘V
+# ⌘⇧4 → ~/Downloads/Screenshot ….png → optional rename → NSPasteboard PNG → ⌘V
+# ⌘⇧5 record → ~/Downloads/Screen Recording ….mov → optional sr-****.mov → file URL → ⌘V
+# fswatch watches the shared save folder
 ```
 
 ## Issue
@@ -55,9 +56,10 @@ brew install vdutts7/tap/clip2copy
 clip2copy setup
 ```
 `clip2copy setup`:
-- screenshot save location (e.g. Downloads/Desktop/custom path)
-- (optional) rename (e.g. `3n1xm9y2.png` instead of `'Screenshot 2026-07-06 at 5.57.07 AM.png'`)
-  - (optional) prefix (e.g. `ss-3n1xm9y2.png`)
+- screenshot/recording save location (e.g. Downloads/Desktop/custom path)
+- (optional) rename screenshots (e.g. `3n1xm9y2.png` / `ss-3n1xm9y2.png`)
+- (optional) rename recordings (e.g. `sr-3n1xm9y2.mov`)
+- (optional) copy recordings to clipboard as file URL
 - (optional) shadow selection
 - writes to → `$HOME/.config/clip2copy/config.json`.
 
@@ -84,15 +86,20 @@ tail -f $(brew --prefix)/var/log/clip2copy.log
 
 | key | cli | default | notes |
 |---|---|---|---|
-| location | `config set location …` | `~/Downloads` | watch dir + macOS override |
+| location | `config set location …` | `~/Downloads` | watch dir + macOS override (shots + recordings) |
 | rename | `config set rename on\|off` | on | off keeps macOS screenshot name |
 | renamePrefix | `config set prefix …` | none | Enter in wizard → `a1b2c3.png` |
+| recordRename | `config set record-rename on\|off` | on | off keeps `Screen Recording ….mov` |
+| recordPrefix | `config set record-prefix …` | `sr` | → `sr-a1b2c3.mov` |
+| recordClipboard | `config set record-clipboard on\|off` | on | file URL on pasteboard (not raw bytes) |
 | disableShadow | `config set shadow on\|off` | on | `com.apple.screencapture disable-shadow` |
 
 ```bash
 clip2copy config show
 clip2copy config set location ~/Pictures/Caps
 clip2copy config set prefix cap
+clip2copy config set record-prefix sr
+clip2copy config set record-clipboard on
 clip2copy config validate location ~/Pictures/Caps
 brew services restart clip2copy
 ```
