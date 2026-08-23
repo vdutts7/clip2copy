@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.4.1
+
+### Fixed
+
+- **Upgrade leaves old watcher running.** Formula `post_install` restarts `clip2copy` when the LaunchAgent plist already exists (fresh install skips). Caveats split fresh vs upgrade; wizard still not auto-run.
+
 ## v1.4.0
 
 ### Added

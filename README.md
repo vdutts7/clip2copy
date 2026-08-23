@@ -80,6 +80,14 @@ brew services start clip2copy
 
 - optional drop-shadow
 
+Upgrade (existing install):
+
+```bash
+brew update && brew upgrade vdutts7/tap/clip2copy
+# v1.4.1+ post_install restarts the service when the LaunchAgent already exists
+# wizard does not re-run; missing record-* keys default to on / sr / on
+```
+
 ## Usage
 
 ```bash
@@ -122,6 +130,7 @@ brew services restart clip2copy
 | problem | fix | stability | why |
 |---|---|---|---|
 | tap shows old formula | `brew update` before install/upgrade | stable | Homebrew caches tap refs |
+| upgrade still old watcher | `brew services restart clip2copy` | stable | launchd keeps prior process; v1.4.1+ `post_install` restarts when plist exists |
 | config change ignored | `brew services restart clip2copy` | stable | launchd loads watcher at start |
 | paste empty after shot | `brew services list` → must be `started` | stable | watcher not running |
 | recording still long name | `record-rename on` + restart service | stable | PNG rename keys do not cover MOV |
