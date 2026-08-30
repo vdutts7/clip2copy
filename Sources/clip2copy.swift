@@ -6,7 +6,7 @@ import Foundation
 /// Source: https://github.com/vdutts7/clip2copy
 /// License: MIT
 
-let VERSION = "1.4.1"
+let VERSION = "1.4.2"
 let AUTHOR = "vdutts7"
 let HOMEPAGE = "https://vd7.io"
 let REPO = "https://github.com/vdutts7/clip2copy"
@@ -149,12 +149,28 @@ enum ScreenshotSettings {
 
     static func apply(config: Clip2CopyConfig) throws {
         let location = try validateLocation(config.location, createIfMissing: true)
-        _ = Shell.run("/usr/bin/defaults", ["write", "com.apple.screencapture", "location", location])
-        _ = Shell.run("/usr/bin/defaults", [
+        let writeLoc = Shell.run("/usr/bin/defaults", ["write", "com.apple.screencapture", "location", location])
+        guard writeLoc.status == 0 else {
+            throw ConfigError.invalidValue("defaults write location failed: \(writeLoc.output)")
+        }
+        let writeShadow = Shell.run("/usr/bin/defaults", [
             "write", "com.apple.screencapture", "disable-shadow",
             "-bool", config.disableShadow ? "true" : "false",
         ])
+        guard writeShadow.status == 0 else {
+            throw ConfigError.invalidValue("defaults write disable-shadow failed: \(writeShadow.output)")
+        }
+        // Force preference daemons to reload (SystemUIServer alone is flaky on Sequoia+)
+        _ = Shell.run("/usr/bin/killall", ["-u", NSUserName(), "cfprefsd"])
         _ = Shell.run("/usr/bin/killall", ["SystemUIServer"])
+        // Verify sticky write
+        let got = expandPath(effectiveLocation())
+        let want = expandPath(location)
+        guard got == want else {
+            throw ConfigError.invalidValue(
+                "macOS still saves to '\(got)' after apply (wanted '\(want)'). Run: clip2copy config apply"
+            )
+        }
     }
 }
 
@@ -177,22 +193,35 @@ enum ConfigError: Error, CustomStringConvertible {
 }
 
 func expandPath(_ path: String) -> String {
-    let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+    var trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+    // Finder paste / typed quotes: "~/foo" or '~/foo'
+    if (trimmed.hasPrefix("\"") && trimmed.hasSuffix("\"") && trimmed.count >= 2)
+        || (trimmed.hasPrefix("'") && trimmed.hasSuffix("'") && trimmed.count >= 2) {
+        trimmed = String(trimmed.dropFirst().dropLast())
+        trimmed = trimmed.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    if trimmed.isEmpty { return "" }
+
+    let home = FileManager.default.homeDirectoryForCurrentUser.path
+
     if trimmed == "~" {
-        return FileManager.default.homeDirectoryForCurrentUser.path
+        return home
     }
     if trimmed.hasPrefix("~/") {
-        return FileManager.default.homeDirectoryForCurrentUser.path + String(trimmed.dropFirst(1))
+        return (home as NSString).appendingPathComponent(String(trimmed.dropFirst(2)))
     }
     if trimmed == "desktop" || trimmed == "Desktop" {
-        return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Desktop").path
+        return (home as NSString).appendingPathComponent("Desktop")
     }
     if trimmed == "downloads" || trimmed == "Downloads" {
-        return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Downloads").path
+        return (home as NSString).appendingPathComponent("Downloads")
     }
-    return (trimmed as NSString).expandingTildeInPath
+    // Absolute paths stay absolute
+    if trimmed.hasPrefix("/") {
+        return (trimmed as NSString).standardizingPath
+    }
+    // Relative path (e.g. Pictures/Caps) → under $HOME, never CWD
+    return ((home as NSString).appendingPathComponent(trimmed) as NSString).standardizingPath
 }
 
 func validatePrefix(_ input: String) throws -> String {
@@ -226,6 +255,10 @@ func validateLocation(_ input: String, createIfMissing: Bool = true) throws -> S
     guard !path.isEmpty else {
         throw ConfigError.invalidValue("Path cannot be empty")
     }
+    // Reject leftover quote garbage
+    if path.contains("\"") || path.contains("'") {
+        throw ConfigError.invalidValue("Invalid path '\(input)': strip quotes")
+    }
 
     let fm = FileManager.default
     var isDir: ObjCBool = false
@@ -242,7 +275,9 @@ func validateLocation(_ input: String, createIfMissing: Bool = true) throws -> S
         do {
             try fm.createDirectory(atPath: path, withIntermediateDirectories: true)
         } catch {
-            throw ConfigError.invalidValue("Cannot create '\(path)': \(error.localizedDescription)")
+            throw ConfigError.invalidValue(
+                "Cannot create '\(path)': \(error.localizedDescription). Pick a writable folder (Desktop/Downloads) or create the parent in Finder first."
+            )
         }
     } else {
         throw ConfigError.invalidValue("Directory does not exist: \(path)")
@@ -358,6 +393,28 @@ func isNoApply() -> Bool {
     ProcessInfo.processInfo.environment["CLIP2COPY_NO_APPLY"] == "1"
 }
 
+func ensureWatcherRunning() {
+    let list = Shell.run("/bin/zsh", ["-lc", "brew services list 2>/dev/null | grep clip2copy || true"])
+    let line = list.output
+    if line.contains("started") {
+        let restart = Shell.run("/bin/zsh", ["-lc", "brew services restart clip2copy 2>&1"])
+        if restart.status == 0 {
+            print("🟢 watcher restarted")
+        } else {
+            print("🔴 watcher restart failed: \(restart.output)")
+            print("   run: brew services restart clip2copy")
+        }
+        return
+    }
+    let start = Shell.run("/bin/zsh", ["-lc", "brew services start clip2copy 2>&1"])
+    if start.status == 0 || start.output.lowercased().contains("successfully") {
+        print("🟢 watcher started")
+    } else {
+        print("🔴 watcher not started: \(start.output)")
+        print("   run: brew services start clip2copy")
+    }
+}
+
 func cmdSetupPlain() throws {
     let systemLoc = ScreenshotSettings.effectiveLocation()
     let existing = Clip2CopyConfig.load()
@@ -452,19 +509,29 @@ func cmdSetupPlain() throws {
     try config.save()
     try ScreenshotSettings.apply(config: config)
 
+    let macOSLoc = ScreenshotSettings.effectiveLocation()
+    let synced = expandPath(config.location) == expandPath(macOSLoc)
+
     print("""
     🟢 clip2copy configured
 
       Save location : \(config.location)
+      macOS saves   : \(macOSLoc)
+      in sync       : \(synced ? "yes" : "NO — run: clip2copy config apply")
       Rename shots  : \(renameLabel(config))
       Rename recs   : \(recordRenameLabel(config))
       Rec clipboard : \(config.recordClipboard ? "on (file URL)" : "off")
       Drop shadow   : \(config.disableShadow ? "yes" : "no")
       Config file   : \(Clip2CopyConfig.configURL().path)
-
-    Restart the watcher:
-      brew services restart clip2copy
     """)
+
+    if !synced {
+        fputs("error: location apply did not stick\n", stderr)
+        throw ConfigError.invalidValue("macOS location out of sync after setup")
+    }
+
+    ensureWatcherRunning()
+    print("Verify: clip2copy status")
 }
 
 func cmdSetup() throws {
@@ -571,7 +638,7 @@ func cmdConfigApply() throws {
     let config = Clip2CopyConfig.loadOrDefault()
     try ScreenshotSettings.apply(config: config)
     print("🟢 Applied macOS screenshot location: \(config.location)")
-    print("Restart watcher: brew services restart clip2copy")
+    ensureWatcherRunning()
 }
 
 func cmdStatus() {
@@ -584,7 +651,7 @@ func cmdStatus() {
     print("version     : \(VERSION)")
     print("watch dir   : \(config.location)")
     print("macOS saves : \(systemLoc)")
-    print("in sync     : \(aligned ? "yes" : "no — run: clip2copy config apply")")
+    print("in sync     : \(aligned ? "yes" : "NO — run: clip2copy config apply")")
     print("rename      : \(renameLabel(config))")
     print("prefix      : \(prefixDisplay(config.renamePrefix))")
     print("record-rename : \(recordRenameLabel(config))")
@@ -593,10 +660,18 @@ func cmdStatus() {
     print("config      : \(Clip2CopyConfig.configURL().path)")
 
     let svc = Shell.run("/bin/zsh", ["-lc", "brew services list 2>/dev/null | grep clip2copy || true"])
+    var serviceOk = false
     if !svc.output.isEmpty {
         print("service     : \(svc.output)")
+        serviceOk = svc.output.contains("started")
     } else {
         print("service     : (brew services not found or clip2copy not installed)")
+    }
+    if !aligned {
+        print("🔴 location out of sync — captures land outside the watch dir; rename/clipboard will miss them")
+    }
+    if !serviceOk {
+        print("🔴 watcher not started — run: brew services start clip2copy")
     }
 }
 

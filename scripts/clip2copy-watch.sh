@@ -49,6 +49,27 @@ resolve_capture_path() {
   alt="${alt// AM/$'\u202f'AM}"
   [[ -f "$alt" ]] && { print -r -- "$alt"; return 0 }
 
+  # Reverse: event had U+202F, disk has regular space (rare)
+  alt="$f"
+  alt="${alt//$'\u202f'PM/ PM}"
+  alt="${alt//$'\u202f'AM/ AM}"
+  [[ -f "$alt" ]] && { print -r -- "$alt"; return 0 }
+
+  # Last resort: newest matching Screenshot*/Screen Recording* in same dir
+  local dir base stem
+  dir="${f:h}"
+  base="${f:t}"
+  if [[ "$base" == Screenshot* || "$base" == "Screen Shot"* ]]; then
+    stem="Screenshot"
+  elif [[ "$base" == "Screen Recording"* ]]; then
+    stem="Screen Recording"
+  else
+    return 1
+  fi
+  local cand
+  cand="$(/bin/ls -t "$dir"/"$stem"*".${base:e}" 2>/dev/null | head -1)"
+  [[ -n "$cand" && -f "$cand" ]] && { print -r -- "$cand"; return 0 }
+
   return 1
 }
 
@@ -120,6 +141,8 @@ copy_to_clipboard() {
 handle_screenshot() {
   local f="$1"
   settle_file "$f" 0.1 2 || return 0
+  # re-resolve after settle (space vs U+202F race)
+  f="$(resolve_capture_path "$f")" || return 0
   [[ -f "$f" ]] || return 0
 
   copy_to_clipboard "$f" || return 0
@@ -139,6 +162,7 @@ handle_recording() {
   local f="$1"
   # longer settle: recordings write for the full capture duration
   settle_file "$f" 0.25 4 || return 0
+  f="$(resolve_capture_path "$f")" || return 0
   [[ -f "$f" ]] || return 0
 
   if [[ "$RECORD_CLIPBOARD" == "1" ]]; then

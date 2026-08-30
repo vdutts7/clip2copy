@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.4.2
+
+### Fixed
+
+- **Custom path expand.** Relative paths resolve under `$HOME` (not CWD); strip typed/Finder quotes; create failures surface a clear error.
+- **Location apply.** `defaults write` exit checked; `cfprefsd` + `SystemUIServer` reload; verify sticky path or fail setup.
+- **Setup starts watcher.** No more “remember to restart” only — `brew services start|restart` after apply.
+- **U+202F rename.** Re-resolve path after settle; newest-match fallback when space forms disagree.
+- **Regression suite.** `make test` / `scripts/test-regression.zsh` covers path expand, apply stickiness, png/mov copy, U+202F rename.
+
 ## v1.4.1
 
 ### Fixed

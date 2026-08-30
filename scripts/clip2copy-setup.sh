@@ -209,7 +209,15 @@ prompt_yn "Drop window shadow" "y" && SHADOW="on" || SHADOW="off"
 unset CLIP2COPY_QUIET CLIP2COPY_NO_APPLY
 "$CLIP" config apply >/dev/null
 
+# start/restart watcher — setup used to only print a hint
+if brew services list 2>/dev/null | grep -q 'clip2copy.*started'; then
+  brew services restart clip2copy >/dev/null 2>&1 || true
+else
+  brew services start clip2copy >/dev/null 2>&1 || true
+fi
+
 FINAL_LOC="$("$CLIP" config get location)"
+MACOS_LOC="$("$CLIP" config get macos-location)"
 RENAME_L="$("$CLIP" config get rename)"
 PREFIX_L="$("$CLIP" config get prefix)"
 RECORD_RENAME_L="$("$CLIP" config get record-rename)"
@@ -217,7 +225,7 @@ RECORD_PREFIX_L="$("$CLIP" config get record-prefix)"
 RECORD_CLIP_L="$("$CLIP" config get record-clipboard)"
 SHADOW_L="$("$CLIP" config get shadow)"
 
-export FINAL_LOC RENAME_L PREFIX_L RECORD_RENAME_L RECORD_PREFIX_L RECORD_CLIP_L SHADOW_L CONFIG_PATH
+export FINAL_LOC MACOS_LOC RENAME_L PREFIX_L RECORD_RENAME_L RECORD_PREFIX_L RECORD_CLIP_L SHADOW_L CONFIG_PATH
 
 "$PY" - <<'PY' | tui
 import json, os
@@ -227,14 +235,17 @@ rename_val = f"on ({prefix}-<hex>.png)" if rename_on else "off"
 rec_on = os.environ.get("RECORD_RENAME_L") == "1"
 rprefix = os.environ.get("RECORD_PREFIX_L", "sr")
 rec_val = f"on ({rprefix}-<hex>.mov)" if rec_on else "off"
+synced = os.path.expanduser(os.environ.get("FINAL_LOC", "")) == os.path.expanduser(os.environ.get("MACOS_LOC", ""))
 fields = [
     {"id": "location", "value": os.environ.get("FINAL_LOC", "")},
+    {"id": "macos", "value": os.environ.get("MACOS_LOC", "")},
+    {"id": "sync", "value": "yes" if synced else "NO — clip2copy config apply"},
     {"id": "rename", "value": rename_val},
     {"id": "recordings", "value": rec_val},
     {"id": "record_clipboard", "value": "on" if os.environ.get("RECORD_CLIP_L") == "1" else "off"},
     {"id": "shadow", "value": "on" if os.environ.get("SHADOW_L") == "1" else "off"},
     {"id": "config", "value": os.environ.get("CONFIG_PATH", ""), "role": "output"},
-    {"id": "status", "level": "ok", "message": "run: brew services restart clip2copy"},
+    {"id": "status", "level": "ok" if synced else "error", "message": "clip2copy status"},
 ]
-print(json.dumps({"boxes": [{"title": "CONFIGURED", "title_color": "green", "fields": fields}]}))
+print(json.dumps({"boxes": [{"title": "CONFIGURED", "title_color": "green" if synced else "red", "fields": fields}]}))
 PY
