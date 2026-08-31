@@ -88,8 +88,8 @@ MACOS_LOC="$("$CLIP" config get macos-location 2>/dev/null || echo "$HOME/Deskto
 VERSION="$("$CLIP" --version 2>/dev/null | awk 'NR==1{print $2}')"
 CONFIG_PATH="$("$CLIP" config get config-path 2>/dev/null || echo "$HOME/.config/clip2copy/config.json")"
 EXISTING_LOC="$("$CLIP" config get location 2>/dev/null || true)"
-EXISTING_PREFIX="$("$CLIP" config get prefix 2>/dev/null || echo ss)"
-EXISTING_RECORD_PREFIX="$("$CLIP" config get record-prefix 2>/dev/null || echo sr)"
+EXISTING_PREFIX="$("$CLIP" config get prefix 2>/dev/null || echo "")"
+EXISTING_RECORD_PREFIX="$("$CLIP" config get record-prefix 2>/dev/null || echo "")"
 
 export VERSION MACOS_LOC
 
@@ -154,15 +154,15 @@ RENAME="off"
 PREFIX="$EXISTING_PREFIX"
 "$PY" - <<'PY' | tui
 import json
-print(json.dumps({"boxes": [{"type": "list", "title": "RENAME", "title_color": "cyan", "items": [
-    {"prefix": "● ", "label": "prefix-random.png", "description": "e.g. ss-a1b2c3.png"},
+print(json.dumps({"boxes": [{"type": "list", "title": "RENAME SCREENSHOTS", "title_color": "cyan", "items": [
+    {"prefix": "● ", "label": "random.png", "description": "e.g. a1b2c3.png (optional prefix ss-…)"},
     {"prefix": "● ", "label": "keep off", "description": "macOS Screenshot name"},
 ]}]}))
 PY
 if prompt_yn "Rename screenshots" "y"; then
   RENAME="on"
   while true; do
-    prompt "Filename prefix" "$EXISTING_PREFIX"
+    prompt "Screenshot prefix (Enter=none)" "$EXISTING_PREFIX"
     PREFIX="$REPLY"
     validate_or_error prefix "$PREFIX" && break
   done
@@ -175,17 +175,16 @@ RECORD_RENAME="off"
 RECORD_PREFIX="$EXISTING_RECORD_PREFIX"
 "$PY" - <<'PY' | tui
 import json
-print(json.dumps({"boxes": [{"type": "list", "title": "SCREEN RECORDINGS", "title_color": "cyan", "items": [
-    {"prefix": "● ", "label": "sr-random.mov", "description": "e.g. sr-a1b2c3.mov"},
+print(json.dumps({"boxes": [{"type": "list", "title": "RENAME RECORDINGS", "title_color": "cyan", "items": [
+    {"prefix": "● ", "label": "random.mov", "description": "e.g. a1b2c3.mov (optional prefix sr-…)"},
     {"prefix": "● ", "label": "keep off", "description": "macOS Screen Recording name"},
 ]}]}))
 PY
 if prompt_yn "Rename screen recordings" "y"; then
   RECORD_RENAME="on"
   while true; do
-    prompt "Recording prefix" "$EXISTING_RECORD_PREFIX"
+    prompt "Recording prefix (Enter=none)" "$EXISTING_RECORD_PREFIX"
     RECORD_PREFIX="$REPLY"
-    [[ -z "$RECORD_PREFIX" ]] && RECORD_PREFIX="sr"
     validate_or_error record-prefix "$RECORD_PREFIX" && break
   done
 fi
@@ -230,11 +229,11 @@ export FINAL_LOC MACOS_LOC RENAME_L PREFIX_L RECORD_RENAME_L RECORD_PREFIX_L REC
 "$PY" - <<'PY' | tui
 import json, os
 rename_on = os.environ.get("RENAME_L") == "1"
-prefix = os.environ.get("PREFIX_L", "ss")
-rename_val = f"on ({prefix}-<hex>.png)" if rename_on else "off"
+prefix = os.environ.get("PREFIX_L", "")
+rename_val = f"on ({prefix}-<hex>.png)" if rename_on and prefix else ("on (<hex>.png)" if rename_on else "off")
 rec_on = os.environ.get("RECORD_RENAME_L") == "1"
-rprefix = os.environ.get("RECORD_PREFIX_L", "sr")
-rec_val = f"on ({rprefix}-<hex>.mov)" if rec_on else "off"
+rprefix = os.environ.get("RECORD_PREFIX_L", "")
+rec_val = f"on ({rprefix}-<hex>.mov)" if rec_on and rprefix else ("on (<hex>.mov)" if rec_on else "off")
 synced = os.path.expanduser(os.environ.get("FINAL_LOC", "")) == os.path.expanduser(os.environ.get("MACOS_LOC", ""))
 fields = [
     {"id": "location", "value": os.environ.get("FINAL_LOC", "")},

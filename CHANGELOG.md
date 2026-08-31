@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.4.3
+
+### Fixed
+
+- **Symmetric prefixes.** Screenshot and recording prefixes share the same rules: default none → `a1b2c3.png` / `a1b2c3.mov`; optional `ss` / `sr` → prefixed. Wizard prompts match. Empty `record-prefix` is no longer forced to `sr`.
+
 ## v1.4.2
 
 ### Fixed

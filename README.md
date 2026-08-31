@@ -24,12 +24,12 @@
 |---|---|---|
 | file on disk | yes | yes |
 | clipboard after save | no (Sequoia breaks osascript PNG) | yes (PNG image / MOV file URL) |
-| rename on save | `Screenshot …` / `Screen Recording …` | optional `a1b2c3.png` / `sr-a1b2c3.mov` |
+| rename on save | `Screenshot …` / `Screen Recording …` | optional `a1b2c3.png` / `a1b2c3.mov` (optional prefix) |
 | save folder | System Settings | wizard sets `com.apple.screencapture location` (shared) |
 
 ```bash
 # ⌘⇧4 → Screenshot ….png → optional rename → NSPasteboard PNG → ⌘V
-# ⌘⇧5 record → Screen Recording ….mov → optional sr-a1b2c3.mov → file URL → ⌘V
+# ⌘⇧5 record → Screen Recording ….mov → optional a1b2c3.mov → file URL → ⌘V
 # fswatch watches the shared save folder
 ```
 
@@ -55,7 +55,7 @@
 
   - ❌ recordings land with the long default name:
     - location is shared; `com.apple.screencapture name` rewrites both prefixes to one string
-    - clip2copy renames `Screen Recording*.mov` to `sr-a1b2c3.mov` after settle
+    - clip2copy renames `Screen Recording*.mov` to `a1b2c3.mov` after settle (optional prefix)
 
   - ❌ pasting a recording as raw bytes / PNG UTI:
     - MOV goes on the pasteboard as a file URL (`NSURL`), not image bytes
@@ -76,7 +76,7 @@ brew services start clip2copy
 
 - optional screenshot rename + prefix
 
-- optional recording rename (`sr` default) + file-URL clipboard
+- optional recording rename (same prefix rules as screenshots) + file-URL clipboard
 
 - optional drop-shadow
 
@@ -85,17 +85,17 @@ Upgrade (existing install):
 ```bash
 brew update && brew upgrade vdutts7/tap/clip2copy
 # v1.4.1+ post_install restarts the service when the LaunchAgent already exists
-# wizard does not re-run; missing record-* keys default to on / sr / on
+# wizard does not re-run; missing record-* keys default to on / none / on
 ```
 
 ## Usage
 
 ```bash
 # ⌘⇧4 then ⌘V — watcher copies PNG; optional rename to a1b2c3.png
-# ⌘⇧5 record then stop — watcher settles MOV; optional sr-a1b2c3.mov + file-URL copy
+# ⌘⇧5 record then stop — watcher settles MOV; optional a1b2c3.mov + file-URL copy
 
 clip2copy ~/Downloads/a1b2c3.png
-clip2copy ~/Downloads/sr-a1b2c3.mov
+clip2copy ~/Downloads/a1b2c3.mov
 clip2copy status
 brew services list | rg clip2copy
 tail -f "$(brew --prefix)/var/log/clip2copy.log"
@@ -109,9 +109,9 @@ tail -f "$(brew --prefix)/var/log/clip2copy.log"
 |---|---|---|---|
 | location | `config set location …` | `~/Downloads` | watch dir + macOS override (shots + recordings) |
 | rename | `config set rename on\|off` | on | off keeps macOS screenshot name |
-| renamePrefix | `config set prefix …` | none | wizard Enter → `a1b2c3.png` |
+| renamePrefix | `config set prefix …` | none | Enter → `a1b2c3.png`; `ss` → `ss-a1b2c3.png` |
 | recordRename | `config set record-rename on\|off` | on | off keeps `Screen Recording ….mov` |
-| recordPrefix | `config set record-prefix …` | `sr` | → `sr-a1b2c3.mov` |
+| recordPrefix | `config set record-prefix …` | none | same as prefix; `sr` → `sr-a1b2c3.mov` |
 | recordClipboard | `config set record-clipboard on\|off` | on | file URL on pasteboard |
 | disableShadow | `config set shadow on\|off` | on | `com.apple.screencapture disable-shadow` |
 

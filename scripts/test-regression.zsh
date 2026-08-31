@@ -1,5 +1,5 @@
 #!/usr/bin/env zsh
-# Regression suite: path expand, apply stickiness, U+202F rename, png/mov copy.
+# Regression: path expand, apply stickiness, prefix symmetry, png/mov, U+202F rename.
 set -euo pipefail
 
 ROOT="${0:A:h:h}"
@@ -10,7 +10,6 @@ FAIL=0
 pass() { print -r -- "PASS $1"; }
 fail() { print -r -- "FAIL $1 — $2"; FAIL=1; }
 
-# macOS: /var -> /private/var; compare standardized paths
 canon() { python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
 
 [[ -x "$CLIP" ]] || { print -u2 "run: make build-fast"; exit 1 }
@@ -37,6 +36,24 @@ expected="$(canon "$HOME/$HOME_PROBE")"
 [[ "$got" == "$expected" ]] && pass "relative_under_home" || fail "relative_under_home" "got=$got expected=$expected"
 trash -- "$HOME/$HOME_PROBE" 2>/dev/null || true
 
+# Prefix symmetry: empty defaults; empty stays empty (no forced sr)
+"$CLIP" config set prefix "" >/dev/null
+"$CLIP" config set record-prefix "" >/dev/null
+p="$("$CLIP" config get prefix)"
+rp="$("$CLIP" config get record-prefix)"
+[[ -z "$p" && -z "$rp" ]] && pass "prefix_defaults_empty" || fail "prefix_defaults_empty" "prefix='$p' record='$rp'"
+
+"$CLIP" config set prefix ss >/dev/null
+"$CLIP" config set record-prefix sr >/dev/null
+p="$("$CLIP" config get prefix)"
+rp="$("$CLIP" config get record-prefix)"
+[[ "$p" == "ss" && "$rp" == "sr" ]] && pass "prefix_optional_set" || fail "prefix_optional_set" "prefix='$p' record='$rp'"
+
+"$CLIP" config set prefix "" >/dev/null
+"$CLIP" config set record-prefix "" >/dev/null
+rp="$("$CLIP" config get record-prefix)"
+[[ -z "$rp" ]] && pass "record_prefix_empty_allowed" || fail "record_prefix_empty_allowed" "got='$rp'"
+
 unset CLIP2COPY_NO_APPLY
 "$CLIP" config set location "$PROBE/custom" >/dev/null
 macos="$(canon "$("$CLIP" config get macos-location)")"
@@ -60,7 +77,7 @@ else
   pass "mov_copy_skipped_no_ffmpeg"
 fi
 
-# U+202F resolve: build paths in python to avoid zsh unicode literal issues
+# U+202F + empty-prefix rename (bare hex.png)
 python3 - <<PY
 from pathlib import Path
 import shutil
@@ -68,22 +85,19 @@ probe = Path("$PROBE")
 nbsp = "\u202f"
 real = probe / "watch" / f"Screenshot 2026-08-30 at 4.36.00{nbsp}PM.png"
 shutil.copy2("/tmp/c2c-regress.png", real)
-event = probe / "watch" / "Screenshot 2026-08-30 at 4.36.00 PM.png"
-(probe / "event.path").write_text(str(event))
-(probe / "real.path").write_text(str(real))
+(probe / "event.path").write_text(str(probe / "watch" / "Screenshot 2026-08-30 at 4.36.00 PM.png"))
 print(real)
 PY
 
-EVENT="$(cat "$PROBE/event.path")"
 zsh <<Z
 set -e
 CLIP="$CLIP"
 PROBE="$PROBE"
 WATCH="\$PROBE/watch"
 RENAME=1
-PREFIX=ss
+PREFIX=
 RECORD_RENAME=0
-RECORD_PREFIX=sr
+RECORD_PREFIX=
 RECORD_CLIPBOARD=0
 eval "\$(sed -n '/^resolve_capture_path()/,/^\"\$FSWATCH\"/p' '$WATCH_SH' | sed '\$d')"
 EVENT=\$(cat "\$PROBE/event.path")
@@ -91,13 +105,51 @@ resolved=\$(resolve_capture_path "\$EVENT")
 [[ -f "\$resolved" ]] || { print -r -- "FAIL resolve_u202f resolved=\$resolved"; exit 1 }
 print -r -- "PASS resolve_u202f"
 handle_screenshot "\$resolved"
-ls "\$PROBE/watch"/ss-*.png >/dev/null 2>&1 && print -r -- "PASS rename_after_resolve" || {
-  print -r -- "FAIL rename_after_resolve"
+# bare hex.png (no prefix)
+ls "\$PROBE/watch"/*.png >/dev/null 2>&1
+n=\$(print -r -- "\$PROBE/watch"/*.png(N) | wc -l | tr -d ' ')
+[[ "\$n" -ge 1 ]] && print -r -- "PASS rename_empty_prefix_png" || {
+  print -r -- "FAIL rename_empty_prefix_png"
   ls -la "\$PROBE/watch"
   exit 1
 }
+# no ss- leftover required; ensure not stuck on Screenshot*
+! ls "\$PROBE/watch"/Screenshot* >/dev/null 2>&1
 Z
 [[ $? -eq 0 ]] || FAIL=1
+
+# Recording rename with empty prefix → bare hex.mov
+if command -v ffmpeg >/dev/null; then
+  python3 - <<PY
+from pathlib import Path
+import shutil
+probe = Path("$PROBE")
+nbsp = "\u202f"
+src = probe / "t.mov"
+real = probe / "watch" / f"Screen Recording 2026-08-30 at 4.36.00{nbsp}PM.mov"
+shutil.copy2(src, real)
+(probe / "rec.event").write_text(str(probe / "watch" / "Screen Recording 2026-08-30 at 4.36.00 PM.mov"))
+PY
+  zsh <<Z
+set -e
+PROBE="$PROBE"
+WATCH="\$PROBE/watch"
+RENAME=0
+PREFIX=
+RECORD_RENAME=1
+RECORD_PREFIX=
+RECORD_CLIPBOARD=0
+CLIP="$CLIP"
+eval "\$(sed -n '/^resolve_capture_path()/,/^\"\$FSWATCH\"/p' '$WATCH_SH' | sed '\$d')"
+EVENT=\$(cat "\$PROBE/rec.event")
+resolved=\$(resolve_capture_path "\$EVENT")
+handle_recording "\$resolved"
+ls "\$PROBE/watch"/*.mov >/dev/null 2>&1
+! ls "\$PROBE/watch"/Screen* >/dev/null 2>&1
+print -r -- "PASS rename_empty_prefix_mov"
+Z
+  [[ $? -eq 0 ]] && pass "rename_empty_prefix_mov" || fail "rename_empty_prefix_mov" "see above"
+fi
 
 CLIP2COPY_QUIET=1 "$CLIP" config set location downloads >/dev/null 2>&1 || true
 

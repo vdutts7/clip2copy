@@ -6,7 +6,7 @@ import Foundation
 /// Source: https://github.com/vdutts7/clip2copy
 /// License: MIT
 
-let VERSION = "1.4.2"
+let VERSION = "1.4.3"
 let AUTHOR = "vdutts7"
 let HOMEPAGE = "https://vd7.io"
 let REPO = "https://github.com/vdutts7/clip2copy"
@@ -26,7 +26,7 @@ struct Clip2CopyConfig: Codable {
         renamePrefix: String = "",
         disableShadow: Bool,
         recordRename: Bool = true,
-        recordPrefix: String = "sr",
+        recordPrefix: String = "",
         recordClipboard: Bool = true
     ) {
         self.location = location
@@ -45,7 +45,7 @@ struct Clip2CopyConfig: Codable {
         renamePrefix = try c.decodeIfPresent(String.self, forKey: .renamePrefix) ?? ""
         disableShadow = try c.decode(Bool.self, forKey: .disableShadow)
         recordRename = try c.decodeIfPresent(Bool.self, forKey: .recordRename) ?? true
-        recordPrefix = try c.decodeIfPresent(String.self, forKey: .recordPrefix) ?? "sr"
+        recordPrefix = try c.decodeIfPresent(String.self, forKey: .recordPrefix) ?? ""
         recordClipboard = try c.decodeIfPresent(Bool.self, forKey: .recordClipboard) ?? true
     }
 
@@ -93,7 +93,7 @@ struct Clip2CopyConfig: Codable {
             renamePrefix: "",
             disableShadow: true,
             recordRename: true,
-            recordPrefix: "sr",
+            recordPrefix: "",
             recordClipboard: true
         )
     }
@@ -237,13 +237,12 @@ func validatePrefix(_ input: String) throws -> String {
     return trimmed
 }
 
-func renameExample(_ prefix: String) -> String {
-    prefix.isEmpty ? "a1b2c3.png" : "\(prefix)-a1b2c3.png"
+func renameExample(_ prefix: String, ext: String = "png") -> String {
+    prefix.isEmpty ? "a1b2c3.\(ext)" : "\(prefix)-a1b2c3.\(ext)"
 }
 
 func recordRenameExample(_ prefix: String) -> String {
-    let p = prefix.isEmpty ? "sr" : prefix
-    return "\(p)-a1b2c3.mov"
+    renameExample(prefix, ext: "mov")
 }
 
 func prefixDisplay(_ prefix: String) -> String {
@@ -310,10 +309,10 @@ func printUsage() {
     Config keys:
       location       desktop | downloads | /any/path
       rename         on | off
-      prefix         optional prefix when rename on (Enter/none → a1b2c3.png)
+      prefix         optional; Enter/none → a1b2c3.png; ss → ss-a1b2c3.png
       shadow         on | off   (drop shadow on screenshots)
       record-rename  on | off   (Screen Recording → short name)
-      record-prefix  e.g. sr → sr-a1b2c3.mov
+      record-prefix  same rules as prefix; Enter/none → a1b2c3.mov; sr → sr-a1b2c3.mov
       record-clipboard on | off (file-URL paste after recording saves)
 
     Notes:
@@ -359,12 +358,14 @@ func cmdConfigValidate(_ key: String, _ value: String) throws {
     }
 }
 
-func promptPrefix(default defaultValue: String) -> String {
-    print("Filename prefix (e.g. ss → ss-a1b2c3.png) [Enter for none]: ", terminator: "")
+func promptPrefix(kind: String, ext: String, default defaultValue: String) -> String {
+    let hint = defaultValue.isEmpty ? "none" : defaultValue
+    print("\(kind) prefix (e.g. ss → ss-a1b2c3.\(ext); Enter=none) [\(hint)]: ", terminator: "")
     fflush(stdout)
     guard let line = readLine()?.trimmingCharacters(in: .whitespacesAndNewlines) else {
         return defaultValue
     }
+    // Enter → none (empty), same for shots and recordings
     return line
 }
 
@@ -455,14 +456,15 @@ func cmdSetupPlain() throws {
 
     print("""
     Rename screenshots to short random names?
-      yes → e.g. a1b2c3.png  (or ss-a1b2c3.png with prefix "ss")
+      yes → e.g. \(renameExample(existing?.renamePrefix ?? ""))
+           (optional prefix: ss → ss-a1b2c3.png)
       no  → keep macOS name (Screenshot 2026-07-07 at 5.30.00 PM.png)
     """)
     let rename = promptYesNo("Rename screenshots", default: existing?.rename ?? true)
-    var prefix = ""
+    var prefix = existing?.renamePrefix ?? ""
     if rename {
         while true {
-            let candidate = promptPrefix(default: prefix)
+            let candidate = promptPrefix(kind: "Screenshot", ext: "png", default: prefix)
             do {
                 prefix = try validatePrefix(candidate)
                 break
@@ -475,20 +477,18 @@ func cmdSetupPlain() throws {
     let shadow = promptYesNo("Drop window shadow on screenshots?", default: existing?.disableShadow ?? true)
 
     print("""
-    Rename screen recordings to short names?
-      yes → e.g. \(recordRenameExample(existing?.recordPrefix ?? "sr"))
+    Rename screen recordings to short random names?
+      yes → e.g. \(recordRenameExample(existing?.recordPrefix ?? ""))
+           (optional prefix: sr → sr-a1b2c3.mov)
       no  → keep macOS name (Screen Recording 2026-07-07 at 5.30.00 PM.mov)
     """)
     let recordRename = promptYesNo("Rename screen recordings", default: existing?.recordRename ?? true)
-    var recordPrefix = existing?.recordPrefix ?? "sr"
+    var recordPrefix = existing?.recordPrefix ?? ""
     if recordRename {
         while true {
-            print("Recording prefix (e.g. sr → sr-a1b2c3.mov) [\(recordPrefix)]: ", terminator: "")
-            fflush(stdout)
-            let candidate = (readLine()?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? recordPrefix
+            let candidate = promptPrefix(kind: "Recording", ext: "mov", default: recordPrefix)
             do {
                 recordPrefix = try validatePrefix(candidate)
-                if recordPrefix.isEmpty { recordPrefix = "sr" }
                 break
             } catch {
                 print("🔴 \(error)")
@@ -548,7 +548,7 @@ func cmdConfigShow() {
     print("rename      : \(renameLabel(config))")
     print("prefix      : \(prefixDisplay(config.renamePrefix))")
     print("record-rename : \(recordRenameLabel(config))")
-    print("record-prefix : \(prefixDisplay(config.recordPrefix.isEmpty ? "sr" : config.recordPrefix))")
+    print("record-prefix : \(prefixDisplay(config.recordPrefix))")
     print("record-clipboard : \(config.recordClipboard ? "on" : "off")")
     print("shadow off  : \(config.disableShadow)")
     print("")
@@ -584,7 +584,7 @@ func cmdConfigGet(_ key: String) throws {
     case "record-rename":
         print(config.recordRename ? "1" : "0")
     case "record-prefix":
-        print(config.recordPrefix.isEmpty ? "sr" : config.recordPrefix)
+        print(config.recordPrefix)
     case "record-clipboard":
         print(config.recordClipboard ? "1" : "0")
     case "macos-location":
@@ -610,8 +610,7 @@ func cmdConfigSet(_ key: String, _ value: String) throws {
     case "record-rename":
         config.recordRename = try parseBool(value)
     case "record-prefix":
-        let p = try validatePrefix(value)
-        config.recordPrefix = p.isEmpty ? "sr" : p
+        config.recordPrefix = try validatePrefix(value)
     case "record-clipboard":
         config.recordClipboard = try parseBool(value)
     default:
@@ -621,8 +620,7 @@ func cmdConfigSet(_ key: String, _ value: String) throws {
         config.renamePrefix = try validatePrefix(config.renamePrefix)
     }
     if config.recordRename {
-        let p = try validatePrefix(config.recordPrefix)
-        config.recordPrefix = p.isEmpty ? "sr" : p
+        config.recordPrefix = try validatePrefix(config.recordPrefix)
     }
     try config.save()
     if !isNoApply() {
@@ -655,7 +653,7 @@ func cmdStatus() {
     print("rename      : \(renameLabel(config))")
     print("prefix      : \(prefixDisplay(config.renamePrefix))")
     print("record-rename : \(recordRenameLabel(config))")
-    print("record-prefix : \(prefixDisplay(config.recordPrefix.isEmpty ? "sr" : config.recordPrefix))")
+    print("record-prefix : \(prefixDisplay(config.recordPrefix))")
     print("record-clipboard : \(config.recordClipboard ? "on" : "off")")
     print("config      : \(Clip2CopyConfig.configURL().path)")
 

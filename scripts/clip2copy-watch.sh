@@ -33,11 +33,11 @@ RECORD_CLIPBOARD="$("$CLIP" config get record-clipboard 2>/dev/null || true)"
 WATCH="${WATCH:-$HOME/Desktop}"
 RENAME="${RENAME:-1}"
 RECORD_RENAME="${RECORD_RENAME:-1}"
-RECORD_PREFIX="${RECORD_PREFIX:-sr}"
 RECORD_CLIPBOARD="${RECORD_CLIPBOARD:-1}"
+# PREFIX / RECORD_PREFIX empty = bare hex (same rules)
 
 [[ -d "$WATCH" ]] || { print -u2 "clip2copy-watch: watch dir missing: $WATCH"; exit 1 }
-print -u2 "clip2copy-watch: watching $WATCH rename=$RENAME prefix=${PREFIX:-none} record-rename=$RECORD_RENAME record-prefix=$RECORD_PREFIX record-clipboard=$RECORD_CLIPBOARD"
+print -u2 "clip2copy-watch: watching $WATCH rename=$RENAME prefix=${PREFIX:-none} record-rename=$RECORD_RENAME record-prefix=${RECORD_PREFIX:-none} record-clipboard=$RECORD_CLIPBOARD"
 
 # fswatch often emits regular space; macOS screenshot/recording names use U+202F before AM/PM
 resolve_capture_path() {
@@ -172,7 +172,7 @@ handle_recording() {
   [[ "$RECORD_RENAME" == "1" ]] || return 0
 
   local dir="${f:h}" newf
-  newf="$(unique_name "$dir" "${RECORD_PREFIX:-sr}" "mov")"
+  newf="$(unique_name "$dir" "$RECORD_PREFIX" "mov")"
   if /bin/mv -- "$f" "$newf"; then
     print -u2 "clip2copy-watch: renamed $newf"
   else
