@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.4.5
+
+### Fixed
+
+- **Setup copy.** Dropped the extra optional-prefix line (the prefix prompt already covers it). No-path examples use `e.g.` like the yes path. y/n hints are lowercase.
+
 ## v1.4.4
 
 ### Fixed

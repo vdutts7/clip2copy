@@ -66,9 +66,8 @@ prompt() {
 }
 
 prompt_yn() {
-  local msg="$1" default="$2" hint ans
-  [[ "$default" == "y" ]] && hint="Y/n" || hint="y/N"
-  prompt "$msg ($hint)" "$default"
+  local msg="$1" default="$2" ans
+  prompt "$msg (y/n)" "$default"
   ans="$REPLY"
   [[ "$ans" == [yY]* ]] && return 0
   [[ "$ans" == [nN]* ]] && return 1

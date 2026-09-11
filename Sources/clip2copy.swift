@@ -6,7 +6,7 @@ import Foundation
 /// Source: https://github.com/vdutts7/clip2copy
 /// License: MIT
 
-let VERSION = "1.4.4"
+let VERSION = "1.4.5"
 let AUTHOR = "vdutts7"
 let HOMEPAGE = "https://vd7.io"
 let REPO = "https://github.com/vdutts7/clip2copy"
@@ -378,8 +378,7 @@ func prompt(_ message: String, default defaultValue: String) -> String {
 }
 
 func promptYesNo(_ message: String, default defaultYes: Bool) -> Bool {
-    let hint = defaultYes ? "Y/n" : "y/N"
-    let answer = prompt("\(message) (\(hint))", default: defaultYes ? "y" : "n")
+    let answer = prompt("\(message) (y/n)", default: defaultYes ? "y" : "n")
         .lowercased()
     if answer == "y" || answer == "yes" { return true }
     if answer == "n" || answer == "no" { return false }
@@ -463,8 +462,7 @@ func cmdSetupPlain() throws {
     print("""
     Rename screenshots to short random names?
       yes → e.g. \(renameExample(existing?.renamePrefix ?? ""))
-           (optional prefix: ss → ss-a1b2c3.png)
-      no  → keep macOS name (Screenshot 2026-07-07 at 5.30.00 PM.png)
+      no  → keep macOS name, e.g. Screenshot 2026-07-07 at 5.30.00 PM.png
     """)
     let rename = promptYesNo("Rename screenshots", default: existing?.rename ?? true)
     var prefix = existing?.renamePrefix ?? ""
@@ -485,8 +483,7 @@ func cmdSetupPlain() throws {
     print("""
     Rename screen recordings to short random names?
       yes → e.g. \(recordRenameExample(existing?.recordPrefix ?? ""))
-           (optional prefix: sr → sr-a1b2c3.mov)
-      no  → keep macOS name (Screen Recording 2026-07-07 at 5.30.00 PM.mov)
+      no  → keep macOS name, e.g. Screen Recording 2026-07-07 at 5.30.00 PM.mov
     """)
     let recordRename = promptYesNo("Rename screen recordings", default: existing?.recordRename ?? true)
     var recordPrefix = existing?.recordPrefix ?? ""
