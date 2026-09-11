@@ -6,7 +6,7 @@ import Foundation
 /// Source: https://github.com/vdutts7/clip2copy
 /// License: MIT
 
-let VERSION = "1.4.3"
+let VERSION = "1.4.4"
 let AUTHOR = "vdutts7"
 let HOMEPAGE = "https://vd7.io"
 let REPO = "https://github.com/vdutts7/clip2copy"
@@ -435,23 +435,29 @@ func cmdSetupPlain() throws {
       2) Desktop    (macOS factory default)
       3) Custom path
     """)
-    let choice = prompt("Choice", default: "1")
     let location: String
-    switch choice {
-    case "2":
-        location = try resolveLocationInput("desktop")
-    case "3":
-        while true {
-            let candidate = prompt("Folder path", default: Clip2CopyConfig.defaultLocation())
-            do {
-                location = try resolveLocationInput(candidate)
-                break
-            } catch {
-                print("🔴 \(error)")
+    locationLoop: while true {
+        let choice = prompt("Choice", default: "1")
+        switch choice {
+        case "1":
+            location = try resolveLocationInput("downloads")
+            break locationLoop
+        case "2":
+            location = try resolveLocationInput("desktop")
+            break locationLoop
+        case "3":
+            while true {
+                let candidate = prompt("Folder path", default: Clip2CopyConfig.defaultLocation())
+                do {
+                    location = try resolveLocationInput(candidate)
+                    break locationLoop
+                } catch {
+                    print("🔴 \(error)")
+                }
             }
+        default:
+            print("🔴 Type 1, 2, or 3. A path goes after you pick 3.")
         }
-    default:
-        location = try resolveLocationInput("downloads")
     }
 
     print("""

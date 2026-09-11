@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.4
+
+### Fixed
+
+- **Setup choice is fail-closed.** Only `1`, `2`, or `3`. Anything else (including a pasted path) reprints the error and asks again. Does not exit. Does not silently pick Downloads.
+- **Watcher glob.** Unmatched `Screenshot*` no longer aborts the launchd loop, so a miss cannot leave later captures unrenamed.
+
 ## v1.4.3
 
 ### Fixed

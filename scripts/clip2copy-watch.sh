@@ -1,5 +1,7 @@
 #!/usr/bin/env zsh
 # clip2copy-watch — fswatch loop: screenshots (PNG) + screen recordings (MOV)
+# unmatched globs must not abort the launchd loop
+setopt nonomatch
 
 FSWATCH="${CLIP2COPY_FSWATCH:-$(command -v fswatch 2>/dev/null)}"
 CLIP="${CLIP2COPY_BIN:-$(command -v clip2copy 2>/dev/null)}"
@@ -67,7 +69,7 @@ resolve_capture_path() {
     return 1
   fi
   local cand
-  cand="$(/bin/ls -t "$dir"/"$stem"*".${base:e}" 2>/dev/null | head -1)"
+  cand="$(/usr/bin/find "$dir" -maxdepth 1 -name "${stem}*.${base:e}" -type f -print 2>/dev/null | /usr/bin/xargs -n 200 /bin/ls -t 2>/dev/null | head -1)"
   [[ -n "$cand" && -f "$cand" ]] && { print -r -- "$cand"; return 0 }
 
   return 1

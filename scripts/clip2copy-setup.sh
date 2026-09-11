@@ -111,28 +111,37 @@ print(json.dumps({"boxes": [{"type": "list", "title": "SAVE LOCATION", "title_co
 ]}]}))
 PY
 
-prompt "Choice" "1"
-CHOICE="$REPLY"
+while true; do
+  prompt "Choice" "1"
+  CHOICE="$REPLY"
+  case "$CHOICE" in
+    1|2|3) break ;;
+    *) print -u2 "🔴 Type 1, 2, or 3. A path goes after you pick 3." ;;
+  esac
+done
 LOCATION=""
 case "$CHOICE" in
+  1) LOCATION="downloads" ;;
   2) LOCATION="desktop" ;;
   3)
     while true; do
       prompt "Folder path" "${EXISTING_LOC:-$HOME/Downloads}"
       LOCATION="$REPLY"
       [[ "${LOCATION:l}" == "back" ]] && {
-        prompt "Choice" "1"
-        CHOICE="$REPLY"
-        case "$CHOICE" in
-          2) LOCATION="desktop"; break ;;
-          *) LOCATION="downloads"; break ;;
-        esac
-        continue
+        while true; do
+          prompt "Choice" "1"
+          CHOICE="$REPLY"
+          case "$CHOICE" in
+            1) LOCATION="downloads"; break 2 ;;
+            2) LOCATION="desktop"; break 2 ;;
+            3) continue 2 ;;
+            *) print -u2 "🔴 Type 1, 2, or 3." ;;
+          esac
+        done
       }
       validate_or_error location "$LOCATION" && break
     done
     ;;
-  *) LOCATION="downloads" ;;
 esac
 
 export CLIP2COPY_QUIET=1
