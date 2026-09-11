@@ -5,7 +5,7 @@ SOURCES = Sources/clip2copy.swift
 BUILD_DIR = bin
 WATCH_SCRIPT = scripts/clip2copy-watch.sh
 
-.PHONY: build build-fast install install-user install-watch service-start service-stop test test-setup-prompt test-regression clean
+.PHONY: build build-fast install install-user install-watch service-start service-stop test test-setup-prompt test-setup-choice test-regression clean
 
 build:
 	@echo "Building $(BINARY) (universal)..."
@@ -52,12 +52,16 @@ test: build-fast
 	@$(BUILD_DIR)/$(BINARY) config show >/dev/null
 	@$(BUILD_DIR)/$(BINARY) status >/dev/null
 	@zsh scripts/test-regression.zsh
+	@zsh scripts/test-setup-choice.zsh
 
 test-setup-prompt:
 	@zsh scripts/test-setup-prompt.zsh
 
 test-regression: build-fast
 	@zsh scripts/test-regression.zsh
+
+test-setup-choice: build-fast
+	@zsh scripts/test-setup-choice.zsh
 
 clean:
 	@rm -rf $(BUILD_DIR)

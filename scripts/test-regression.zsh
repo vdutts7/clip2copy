@@ -153,6 +153,18 @@ fi
 
 CLIP2COPY_QUIET=1 "$CLIP" config set location downloads >/dev/null 2>&1 || true
 
+# Unmatched Screenshot* must not abort the watcher shell (zsh NOMATCH).
+mkdir -p "$PROBE/empty"
+zsh -e <<Z
+set -e
+PROBE="$PROBE"
+WATCH="\$PROBE/empty"
+eval "\$(sed -n '/^resolve_capture_path()/,/^screenshot_like()/p' '$WATCH_SH' | sed '\$d')"
+resolve_capture_path "\$WATCH/Screenshot 2026-01-01 at 1.00.00 PM.png" || true
+print -r -- "PASS resolve_missing_does_not_abort"
+Z
+[[ $? -eq 0 ]] && pass "resolve_missing_does_not_abort" || fail "resolve_missing_does_not_abort" "zsh abort"
+
 print -r -- "---"
 if (( FAIL )); then
   print -r -- "REGRESSION FAIL"

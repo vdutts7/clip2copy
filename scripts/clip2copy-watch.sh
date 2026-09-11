@@ -69,7 +69,7 @@ resolve_capture_path() {
     return 1
   fi
   local cand
-  cand="$(/usr/bin/find "$dir" -maxdepth 1 -name "${stem}*.${base:e}" -type f -print 2>/dev/null | /usr/bin/xargs -n 200 /bin/ls -t 2>/dev/null | head -1)"
+  cand="$(/usr/bin/find "$dir" -maxdepth 1 -name "${stem}*.${base:e}" -type f -exec /bin/ls -t {} + 2>/dev/null | head -1)"
   [[ -n "$cand" && -f "$cand" ]] && { print -r -- "$cand"; return 0 }
 
   return 1
