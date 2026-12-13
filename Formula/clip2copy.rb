@@ -1,7 +1,7 @@
 class Clip2copy < Formula
   desc "Auto-copy macOS screenshots and screen recordings to clipboard"
   homepage "https://github.com/vdutts7/clip2copy"
-  url "https://github.com/vdutts7/clip2copy.git", tag: "v1.5.3"
+  url "https://github.com/vdutts7/clip2copy.git", tag: "v1.5.4"
   license "MIT"
   head "https://github.com/vdutts7/clip2copy.git", branch: "main"
 
@@ -57,8 +57,9 @@ class Clip2copy < Formula
 
       CLI config anytime:
         clip2copy config show
-        clip2copy config set location downloads
+        clip2copy config set location ~/.clip2copy
         clip2copy config set location desktop
+        clip2copy config set location downloads
         clip2copy config set location ~/Pictures/Screenshots
         clip2copy config set rename off
         clip2copy config set prefix ss
@@ -66,9 +67,9 @@ class Clip2copy < Formula
         clip2copy config set record-prefix sr
         clip2copy config set record-clipboard on
         clip2copy config set shadow on
-        clip2copy config validate location ~/Desktop
+        clip2copy config validate location ~/.clip2copy
 
-      macOS factory default (when unset): ~/Desktop
+      clip2copy default (config.json SSOT): ~/.clip2copy
       Note: location is shared by screenshots and screen recordings.
     EOS
   end

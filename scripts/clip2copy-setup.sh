@@ -108,9 +108,10 @@ PY
 "$PY" - <<'PY' | tui
 import json
 print(json.dumps({"boxes": [{"type": "list", "title": "SAVE LOCATION", "title_color": "cyan", "items": [
-    {"prefix": "1) ", "label": "Downloads", "description": "recommended"},
-    {"prefix": "2) ", "label": "Desktop", "description": "macOS factory default"},
-    {"prefix": "3) ", "label": "Custom path", "description": "validated + created"},
+    {"prefix": "1) ", "label": "~/.clip2copy", "description": "default"},
+    {"prefix": "2) ", "label": "Desktop", "description": "macOS factory"},
+    {"prefix": "3) ", "label": "Downloads", "description": ""},
+    {"prefix": "4) ", "label": "Custom path", "description": "validated + created"},
 ]}]}))
 PY
 
@@ -119,27 +120,29 @@ while true; do
   prompt "Choice" "1"
   CHOICE="$REPLY"
   case "$CHOICE" in
-    1|2|3) break ;;
-    *) print -u2 "🔴 Type 1, 2, or 3. A path goes after you pick 3." ;;
+    1|2|3|4) break ;;
+    *) print -u2 "🔴 Type 1–4. A path goes after you pick 4." ;;
   esac
 done
 LOCATION=""
 case "$CHOICE" in
-  1) LOCATION="downloads" ;;
+  1) LOCATION="$HOME/.clip2copy" ;;
   2) LOCATION="desktop" ;;
-  3)
+  3) LOCATION="downloads" ;;
+  4)
     while true; do
-      prompt "Folder path" "${EXISTING_LOC:-$HOME/Downloads}"
+      prompt "Folder path" "${EXISTING_LOC:-$HOME/.clip2copy}"
       LOCATION="$REPLY"
       [[ "${LOCATION:l}" == "back" ]] && {
         while true; do
           prompt "Choice" "1"
           CHOICE="$REPLY"
           case "$CHOICE" in
-            1) LOCATION="downloads"; break 2 ;;
+            1) LOCATION="$HOME/.clip2copy"; break 2 ;;
             2) LOCATION="desktop"; break 2 ;;
-            3) continue 2 ;;
-            *) print -u2 "🔴 Type 1, 2, or 3." ;;
+            3) LOCATION="downloads"; break 2 ;;
+            4) continue 2 ;;
+            *) print -u2 "🔴 Type 1–4." ;;
           esac
         done
       }
@@ -156,11 +159,11 @@ while true; do
     break
   fi
   tui_error "failed to save location"
-  if [[ "$CHOICE" != "3" ]]; then
+  if [[ "$CHOICE" != "4" ]]; then
     unset CLIP2COPY_QUIET CLIP2COPY_NO_APPLY
     exit 1
   fi
-  prompt "Folder path (retry)" "${EXISTING_LOC:-$HOME/Downloads}"
+  prompt "Folder path (retry)" "${EXISTING_LOC:-$HOME/.clip2copy}"
   LOCATION="$REPLY"
 done
 

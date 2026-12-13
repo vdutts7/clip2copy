@@ -73,7 +73,7 @@ brew services start clip2copy
 
 `clip2copy setup` writes `~/.config/clip2copy/config.json`:
 
-- save location (Downloads / Desktop / custom)
+- save location (`~/.clip2copy` default / Desktop / Downloads / custom)
 
 - optional screenshot rename + prefix
 

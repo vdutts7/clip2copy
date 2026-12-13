@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.5.4
+
+### Fixed
+
+- **One location store.** `~/.config/clip2copy/config.json` is the only SSOT. Default `~/.clip2copy`. Watcher no longer falls back to `macos-location`. Missing config is seeded, then applied. Pin only re-asserts config → macOS. Setup choice 1 = `~/.clip2copy` (not Downloads).
+
 ## v1.5.3
 
 ### Fixed

@@ -25,26 +25,28 @@ canonical() {
   /usr/bin/python3 -c 'import os,sys; print(os.path.realpath(os.path.expanduser(sys.argv[1])))' "$1" 2>/dev/null || print -r -- "$1"
 }
 
-CONFIG_PATH="$("$CLIP" config get config-path 2>/dev/null || true)"
-if [[ -f "$CONFIG_PATH" ]]; then
-  WATCH="$("$CLIP" config get location 2>/dev/null || true)"
-else
-  WATCH="$("$CLIP" config get macos-location 2>/dev/null || true)"
+CONFIG_PATH="$("$CLIP" config get config-path 2>/dev/null || print -r -- "$HOME/.config/clip2copy/config.json")"
+DEFAULT="$HOME/.clip2copy"
+# SSOT = config.json only. Missing → seed default. Never watch macos-location.
+if [[ ! -f "$CONFIG_PATH" ]]; then
+  /bin/mkdir -p "$DEFAULT" || { print -u2 "clip2copy-watch: cannot mkdir $DEFAULT"; exit 1 }
+  CLIP2COPY_QUIET=1 CLIP2COPY_NO_APPLY=1 "$CLIP" config set location "$DEFAULT" >/dev/null 2>&1 || true
 fi
+WATCH="$("$CLIP" config get location 2>/dev/null || true)"
+WATCH="${WATCH:-$DEFAULT}"
 RENAME="$("$CLIP" config get rename 2>/dev/null || true)"
 PREFIX="$("$CLIP" config get prefix 2>/dev/null || true)"
 RECORD_RENAME="$("$CLIP" config get record-rename 2>/dev/null || true)"
 RECORD_PREFIX="$("$CLIP" config get record-prefix 2>/dev/null || true)"
 RECORD_CLIPBOARD="$("$CLIP" config get record-clipboard 2>/dev/null || true)"
 MACOS_LOC="$("$CLIP" config get macos-location 2>/dev/null || true)"
-WATCH="${WATCH:-$HOME/.clip2copy}"
 RENAME="${RENAME:-1}"
 RECORD_RENAME="${RECORD_RENAME:-1}"
 RECORD_CLIPBOARD="${RECORD_CLIPBOARD:-1}"
 # PREFIX / RECORD_PREFIX empty = bare hex (same rules)
 
 /bin/mkdir -p "$WATCH" || { print -u2 "clip2copy-watch: cannot mkdir $WATCH"; exit 1 }
-# SSOT = config location. Pin macOS here; still scoop strays if UI drifts.
+# config → macOS. Strays still scooped from Desktop/Downloads if UI drifts.
 /usr/bin/defaults write com.apple.screencapture location -string "$WATCH"
 /usr/bin/defaults write com.apple.screencapture location-last -string "$WATCH"
 

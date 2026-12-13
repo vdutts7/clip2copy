@@ -6,7 +6,7 @@ import Foundation
 /// Source: https://github.com/vdutts7/clip2copy
 /// License: MIT
 
-let VERSION = "1.5.3"
+let VERSION = "1.5.4"
 let AUTHOR = "vdutts7"
 let HOMEPAGE = "https://vd7.io"
 let REPO = "https://github.com/vdutts7/clip2copy"
@@ -67,7 +67,7 @@ struct Clip2CopyConfig: Codable {
 
     static func defaultLocation() -> String {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Desktop").path
+            .appendingPathComponent(".clip2copy").path
     }
 
     static func configDir() -> URL {
@@ -324,7 +324,7 @@ func printUsage() {
       setup/config apply override macOS screenshot save location via
       com.apple.screencapture — same as System Settings > Screenshots.
       That location is shared with screen recordings.
-      Default macOS location when unset: ~/Desktop
+      clip2copy default location: ~/.clip2copy (config.json SSOT)
       Do not set com.apple.screencapture name — it rewrites both prefixes.
 
     Author: \(AUTHOR) (\(HOMEPAGE))
@@ -440,20 +440,24 @@ func cmdSetupPlain() throws {
     } else {
     print("""
     Choose screenshot save location:
-      1) Downloads  (recommended)
-      2) Desktop    (macOS factory default)
-      3) Custom path
+      1) ~/.clip2copy  (default)
+      2) Desktop
+      3) Downloads
+      4) Custom path
     """)
     locationLoop: while true {
         let choice = prompt("Choice", default: "1")
         switch choice {
         case "1":
-            location = try resolveLocationInput("downloads")
+            location = try resolveLocationInput(Clip2CopyConfig.defaultLocation())
             break locationLoop
         case "2":
             location = try resolveLocationInput("desktop")
             break locationLoop
         case "3":
+            location = try resolveLocationInput("downloads")
+            break locationLoop
+        case "4":
             while true {
                 let candidate = prompt("Folder path", default: Clip2CopyConfig.defaultLocation())
                 do {
@@ -464,7 +468,7 @@ func cmdSetupPlain() throws {
                 }
             }
         default:
-            print("🔴 Type 1, 2, or 3. A path goes after you pick 3.")
+            print("🔴 Type 1–4. A path goes after you pick 4.")
         }
     }
     }
