@@ -111,7 +111,7 @@ tail -f "$(brew --prefix)/var/log/clip2copy.log"
 
 | key | cli | default | notes |
 |---|---|---|---|
-| location | `config set location …` | `~/Downloads` | watch dir + macOS override (shots + recordings) |
+| location | `config set location …` | user / `~/.clip2copy` | SSOT dest; strays in Desktop/Downloads are moved here |
 | rename | `config set rename on\|off` | on | off keeps macOS screenshot name |
 | renamePrefix | `config set prefix …` | none | Enter → `a1b2c3.png`; `ss` → `ss-a1b2c3.png` |
 | recordRename | `config set record-rename on\|off` | on | off keeps `Screen Recording ….mov` |

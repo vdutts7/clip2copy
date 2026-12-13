@@ -21,6 +21,10 @@ fi
 [[ -x "$FSWATCH" ]] || { print -u2 "clip2copy-watch: fswatch not found"; exit 1 }
 [[ -x "$CLIP" ]] || { print -u2 "clip2copy-watch: clip2copy not found"; exit 1 }
 
+canonical() {
+  /usr/bin/python3 -c 'import os,sys; print(os.path.realpath(os.path.expanduser(sys.argv[1])))' "$1" 2>/dev/null || print -r -- "$1"
+}
+
 CONFIG_PATH="$("$CLIP" config get config-path 2>/dev/null || true)"
 if [[ -f "$CONFIG_PATH" ]]; then
   WATCH="$("$CLIP" config get location 2>/dev/null || true)"
@@ -32,17 +36,34 @@ PREFIX="$("$CLIP" config get prefix 2>/dev/null || true)"
 RECORD_RENAME="$("$CLIP" config get record-rename 2>/dev/null || true)"
 RECORD_PREFIX="$("$CLIP" config get record-prefix 2>/dev/null || true)"
 RECORD_CLIPBOARD="$("$CLIP" config get record-clipboard 2>/dev/null || true)"
-WATCH="${WATCH:-$HOME/Desktop}"
+MACOS_LOC="$("$CLIP" config get macos-location 2>/dev/null || true)"
+WATCH="${WATCH:-$HOME/.clip2copy}"
 RENAME="${RENAME:-1}"
 RECORD_RENAME="${RECORD_RENAME:-1}"
 RECORD_CLIPBOARD="${RECORD_CLIPBOARD:-1}"
 # PREFIX / RECORD_PREFIX empty = bare hex (same rules)
 
 /bin/mkdir -p "$WATCH" || { print -u2 "clip2copy-watch: cannot mkdir $WATCH"; exit 1 }
-# permanent: Screenshot Options + reboots rewrite location-last → Downloads
+# SSOT = config location. Pin macOS here; still scoop strays if UI drifts.
 /usr/bin/defaults write com.apple.screencapture location -string "$WATCH"
 /usr/bin/defaults write com.apple.screencapture location-last -string "$WATCH"
-print -u2 "clip2copy-watch: watching $WATCH rename=$RENAME prefix=${PREFIX:-none} record-rename=$RECORD_RENAME record-prefix=${RECORD_PREFIX:-none} record-clipboard=$RECORD_CLIPBOARD"
+
+typeset -a SCAN_DIRS
+SCAN_DIRS=("$WATCH")
+add_scan_dir() {
+  local d="$1"
+  [[ -n "$d" ]] || return 0
+  local c x
+  c="$(canonical "$d")"
+  for x in "${SCAN_DIRS[@]}"; do
+    [[ "$(canonical "$x")" == "$c" ]] && return 0
+  done
+  SCAN_DIRS+=("$d")
+}
+add_scan_dir "$MACOS_LOC"
+add_scan_dir "$HOME/Desktop"
+add_scan_dir "$HOME/Downloads"
+print -u2 "clip2copy-watch: dest=$WATCH scan=${(j:, :)SCAN_DIRS} rename=$RENAME prefix=${PREFIX:-none} record-rename=$RECORD_RENAME record-prefix=${RECORD_PREFIX:-none} record-clipboard=$RECORD_CLIPBOARD"
 
 # fswatch often emits regular space; macOS screenshot/recording names use U+202F before AM/PM
 resolve_capture_path() {
@@ -143,11 +164,33 @@ copy_to_clipboard() {
   return 1
 }
 
+# config location wins: Screenshot Options / location-last drift dump into Desktop/Downloads
+relocate_into_dest() {
+  local f="$1"
+  local srcdir="${f:h}"
+  [[ "$(canonical "$srcdir")" == "$(canonical "$WATCH")" ]] && { print -r -- "$f"; return 0 }
+  /bin/mkdir -p "$WATCH" || { print -r -- "$f"; return 0 }
+  local base="${f:t}"
+  local target="$WATCH/$base"
+  if [[ -e "$target" ]]; then
+    target="$WATCH/${base:r}-reloc.${base:e}"
+  fi
+  if /bin/mv -- "$f" "$target"; then
+    print -u2 "clip2copy-watch: moved $target"
+    print -r -- "$target"
+    return 0
+  fi
+  print -u2 "clip2copy-watch: move failed $f -> $WATCH"
+  print -r -- "$f"
+}
+
 handle_screenshot() {
   local f="$1"
   settle_file "$f" 0.1 2 || return 0
   # re-resolve after settle (space vs U+202F race)
   f="$(resolve_capture_path "$f")" || return 0
+  [[ -f "$f" ]] || return 0
+  f="$(relocate_into_dest "$f")"
   [[ -f "$f" ]] || return 0
 
   copy_to_clipboard "$f" || return 0
@@ -168,6 +211,8 @@ handle_recording() {
   # longer settle: recordings write for the full capture duration
   settle_file "$f" 0.25 4 || return 0
   f="$(resolve_capture_path "$f")" || return 0
+  [[ -f "$f" ]] || return 0
+  f="$(relocate_into_dest "$f")"
   [[ -f "$f" ]] || return 0
 
   if [[ "$RECORD_CLIPBOARD" == "1" ]]; then
@@ -207,14 +252,15 @@ process_path() {
   fi
 }
 
-scan_watch_dir() {
+scan_dir() {
+  local dir="$1"
+  local max_age="$2"
   local f now mtime age
-  local max_age="${1:-30}"
   now="$(/bin/date +%s)"
-  for f in "$WATCH"/Screenshot*.png(N.om[1,8]) \
-           "$WATCH"/Screen\ Shot*.png(N.om[1,8]) \
-           "$WATCH"/Screen\ Recording*.mov(N.om[1,8]) \
-           "$WATCH"/Screen\ Recording*.MOV(N.om[1,8]); do
+  for f in "$dir"/Screenshot*.png(N.om[1,8]) \
+           "$dir"/Screen\ Shot*.png(N.om[1,8]) \
+           "$dir"/Screen\ Recording*.mov(N.om[1,8]) \
+           "$dir"/Screen\ Recording*.MOV(N.om[1,8]); do
     [[ -f "$f" ]] || continue
     mtime="$(/usr/bin/stat -f%m "$f" 2>/dev/null || print -r -- 0)"
     age=$(( now - mtime ))
@@ -223,24 +269,37 @@ scan_watch_dir() {
   done
 }
 
+scan_watch_dir() {
+  local dest_age="${1:-30}"
+  local stray_age="${2:-$dest_age}"
+  local d
+  for d in "${SCAN_DIRS[@]}"; do
+    if [[ "$(canonical "$d")" == "$(canonical "$WATCH")" ]]; then
+      scan_dir "$d" "$dest_age"
+    else
+      scan_dir "$d" "$stray_age"
+    fi
+  done
+}
+
 MONITOR="${CLIP2COPY_FSWATCH_MONITOR:-kqueue_monitor}"
 print -u2 "clip2copy-watch: monitor=$MONITOR"
 
-# leftovers (today's Screenshot*.png sitting unrenamed) + kqueue miss
-scan_watch_dir 86400
+# leftovers in dest + recent strays (Downloads/Desktop) if macOS drifted
+scan_watch_dir 86400 45
 (
   while true; do
     sleep 2
-    scan_watch_dir 45
+    scan_watch_dir 45 45
   done
 ) &
 
-"$FSWATCH" -m "$MONITOR" "$WATCH" | while read -r f; do
+"$FSWATCH" -m "$MONITOR" "${SCAN_DIRS[@]}" | while read -r f; do
   # strip optional event flags if -x ever enabled
   f="${f%% *}"
   if [[ -f "$f" ]]; then
     process_path "$f"
   else
-    scan_watch_dir 45
+    scan_watch_dir 45 45
   fi
 done

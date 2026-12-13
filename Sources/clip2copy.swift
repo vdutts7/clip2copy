@@ -6,7 +6,7 @@ import Foundation
 /// Source: https://github.com/vdutts7/clip2copy
 /// License: MIT
 
-let VERSION = "1.5.2"
+let VERSION = "1.5.3"
 let AUTHOR = "vdutts7"
 let HOMEPAGE = "https://vd7.io"
 let REPO = "https://github.com/vdutts7/clip2copy"
@@ -433,13 +433,17 @@ func cmdSetupPlain() throws {
     clip2copy will set where screenshots land and watch that folder.
     """)
 
+    var location: String
+    if let keep = existing?.location, ProcessInfo.processInfo.environment["CLIP2COPY_RECONFIGURE"] == nil {
+        location = keep
+        print("Keeping save location: \(keep)")
+    } else {
     print("""
     Choose screenshot save location:
       1) Downloads  (recommended)
       2) Desktop    (macOS factory default)
       3) Custom path
     """)
-    let location: String
     locationLoop: while true {
         let choice = prompt("Choice", default: "1")
         switch choice {
@@ -462,6 +466,7 @@ func cmdSetupPlain() throws {
         default:
             print("🔴 Type 1, 2, or 3. A path goes after you pick 3.")
         }
+    }
     }
 
     print("""

@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.5.3
+
+### Fixed
+
+- **Config location is SSOT.** Watcher pins macOS there, watches Desktop/Downloads too, **moves** Screenshot*/Screen Recording* into the config dir, then copy/rename. Drift no longer leaves files in Downloads.
+- **setup** does not overwrite an existing `location` (Downloads-as-default). `CLIP2COPY_RECONFIGURE=1` to pick again.
+
 ## v1.5.2
 
 ### Fixed

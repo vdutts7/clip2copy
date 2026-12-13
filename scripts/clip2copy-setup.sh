@@ -89,6 +89,10 @@ CONFIG_PATH="$("$CLIP" config get config-path 2>/dev/null || echo "$HOME/.config
 EXISTING_LOC="$("$CLIP" config get location 2>/dev/null || true)"
 EXISTING_PREFIX="$("$CLIP" config get prefix 2>/dev/null || echo "")"
 EXISTING_RECORD_PREFIX="$("$CLIP" config get record-prefix 2>/dev/null || echo "")"
+# re-run setup must not stomp a saved location (Downloads-as-default bug)
+if [[ -n "$EXISTING_LOC" && -z "${CLIP2COPY_RECONFIGURE:-}" ]]; then
+  LOCATION="$EXISTING_LOC"
+fi
 
 export VERSION MACOS_LOC
 
@@ -110,6 +114,7 @@ print(json.dumps({"boxes": [{"type": "list", "title": "SAVE LOCATION", "title_co
 ]}]}))
 PY
 
+if [[ -z "${LOCATION:-}" ]]; then
 while true; do
   prompt "Choice" "1"
   CHOICE="$REPLY"
@@ -142,6 +147,7 @@ case "$CHOICE" in
     done
     ;;
 esac
+fi
 
 export CLIP2COPY_QUIET=1
 export CLIP2COPY_NO_APPLY=1
