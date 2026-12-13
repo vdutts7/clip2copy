@@ -25,7 +25,8 @@ install: build-fast
 	@mkdir -p $(HOME)/.local/bin
 	@cp $(BUILD_DIR)/$(BINARY) $(HOME)/.local/bin/$(BINARY)
 	@chmod +x $(HOME)/.local/bin/$(BINARY)
-	@echo "Installed $(HOME)/.local/bin/$(BINARY)"
+	@ln -sf $(BINARY) $(HOME)/.local/bin/c2c
+	@echo "Installed $(HOME)/.local/bin/$(BINARY) (+ c2c)"
 
 install-watch: install
 	@mkdir -p $(HOME)/.local/bin

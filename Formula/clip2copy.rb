@@ -1,7 +1,7 @@
 class Clip2copy < Formula
   desc "Auto-copy macOS screenshots and screen recordings to clipboard"
   homepage "https://github.com/vdutts7/clip2copy"
-  url "https://github.com/vdutts7/clip2copy.git", tag: "v1.4.5"
+  url "https://github.com/vdutts7/clip2copy.git", tag: "v1.5.0"
   license "MIT"
   head "https://github.com/vdutts7/clip2copy.git", branch: "main"
 
@@ -11,6 +11,7 @@ class Clip2copy < Formula
   def install
     system "make", "build-fast"
     bin.install "bin/clip2copy"
+    bin.install_symlink "clip2copy" => "c2c"
 
     rm_f libexec/"clip2copy-watch"
     libexec.install "scripts/clip2copy-watch.sh" => "clip2copy-watch"

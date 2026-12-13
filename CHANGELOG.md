@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.5.0
+
+### Added
+
+- **Pastable pixels for any NSImage-decodable still.** `clip2copy <path>` loads via `NSImage` → pasteboard (webp/jpeg/heic/png/…). No ext allowlist. No temp convert files.
+- **Stdin.** `clip2copy -` / pipe image bytes → same pixel path.
+- **Short alias.** `c2c` symlink (brew formula + `make install`).
+
+### Changed
+
+- Stills no longer write raw bytes as `NSPasteboardTypePNG` first; pixels via `writeObjects([NSImage])`.
+- Movies stay file-URL (`mov`/`mp4`/`m4v`).
+
+### Fixed
+
+- Pin `com.apple.screencapture location-last` with location (Screenshot Options / reboot drift).
+- Watcher: mkdir watch dir; re-pin location(+last); kqueue monitor + scan fallback when FSEvents is dead.
+
 ## v1.4.5
 
 ### Fixed

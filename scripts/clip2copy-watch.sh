@@ -38,7 +38,10 @@ RECORD_RENAME="${RECORD_RENAME:-1}"
 RECORD_CLIPBOARD="${RECORD_CLIPBOARD:-1}"
 # PREFIX / RECORD_PREFIX empty = bare hex (same rules)
 
-[[ -d "$WATCH" ]] || { print -u2 "clip2copy-watch: watch dir missing: $WATCH"; exit 1 }
+/bin/mkdir -p "$WATCH" || { print -u2 "clip2copy-watch: cannot mkdir $WATCH"; exit 1 }
+# permanent: Screenshot Options + reboots rewrite location-last → Downloads
+/usr/bin/defaults write com.apple.screencapture location -string "$WATCH"
+/usr/bin/defaults write com.apple.screencapture location-last -string "$WATCH"
 print -u2 "clip2copy-watch: watching $WATCH rename=$RENAME prefix=${PREFIX:-none} record-rename=$RECORD_RENAME record-prefix=${RECORD_PREFIX:-none} record-clipboard=$RECORD_CLIPBOARD"
 
 # fswatch often emits regular space; macOS screenshot/recording names use U+202F before AM/PM
@@ -182,12 +185,52 @@ handle_recording() {
   fi
 }
 
-"$FSWATCH" "$WATCH" | while read -r f; do
+# FSEvents is dead on some hosts ("Cannot start fsevents stream").
+# Default fsevents_monitor then emits nothing. kqueue_monitor emits the
+# watch dir path on change, not the new file. So: prefer file path when
+# present; otherwise scan newest Screenshot*/Screen Recording* in $WATCH.
+typeset -A _C2C_DONE
+
+process_path() {
+  local f="$1"
+  f="$(resolve_capture_path "$f")" || return 0
+  [[ -f "$f" ]] || return 0
+  local ino
+  ino="$(/usr/bin/stat -f%i "$f" 2>/dev/null || print -r -- "")"
+  [[ -n "$ino" && -n "${_C2C_DONE[$ino]}" ]] && return 0
   if screenshot_like "$f"; then
-    f="$(resolve_capture_path "$f")" || continue
     handle_screenshot "$f"
+    [[ -n "$ino" ]] && _C2C_DONE[$ino]=1
   elif recording_like "$f"; then
-    f="$(resolve_capture_path "$f")" || continue
     handle_recording "$f"
+    [[ -n "$ino" ]] && _C2C_DONE[$ino]=1
+  fi
+}
+
+scan_watch_dir() {
+  local f now mtime age
+  now="$(/bin/date +%s)"
+  for f in "$WATCH"/Screenshot*.png(N.om[1,5]) \
+           "$WATCH"/Screen\ Shot*.png(N.om[1,5]) \
+           "$WATCH"/Screen\ Recording*.mov(N.om[1,5]) \
+           "$WATCH"/Screen\ Recording*.MOV(N.om[1,5]); do
+    [[ -f "$f" ]] || continue
+    mtime="$(/usr/bin/stat -f%m "$f" 2>/dev/null || print -r -- 0)"
+    age=$(( now - mtime ))
+    (( age >= 0 && age <= 30 )) || continue
+    process_path "$f"
+  done
+}
+
+MONITOR="${CLIP2COPY_FSWATCH_MONITOR:-kqueue_monitor}"
+print -u2 "clip2copy-watch: monitor=$MONITOR"
+
+"$FSWATCH" -m "$MONITOR" "$WATCH" | while read -r f; do
+  # strip optional event flags if -x ever enabled
+  f="${f%% *}"
+  if [[ -f "$f" ]]; then
+    process_path "$f"
+  else
+    scan_watch_dir
   fi
 done

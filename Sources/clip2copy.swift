@@ -6,7 +6,7 @@ import Foundation
 /// Source: https://github.com/vdutts7/clip2copy
 /// License: MIT
 
-let VERSION = "1.4.5"
+let VERSION = "1.5.0"
 let AUTHOR = "vdutts7"
 let HOMEPAGE = "https://vd7.io"
 let REPO = "https://github.com/vdutts7/clip2copy"
@@ -153,6 +153,11 @@ enum ScreenshotSettings {
         guard writeLoc.status == 0 else {
             throw ConfigError.invalidValue("defaults write location failed: \(writeLoc.output)")
         }
+        // Screenshot UI remembers Save-to separately; pin both or reboots/Options drift to Downloads
+        let writeLast = Shell.run("/usr/bin/defaults", ["write", "com.apple.screencapture", "location-last", location])
+        guard writeLast.status == 0 else {
+            throw ConfigError.invalidValue("defaults write location-last failed: \(writeLast.output)")
+        }
         let writeShadow = Shell.run("/usr/bin/defaults", [
             "write", "com.apple.screencapture", "disable-shadow",
             "-bool", config.disableShadow ? "true" : "false",
@@ -295,7 +300,7 @@ func printUsage() {
     clip2copy - auto-copy macOS screenshots + screen recordings
 
     Usage:
-      clip2copy <path-to.png|.mov>         Copy PNG (image) or MOV (file URL) to clipboard
+      clip2copy <path-to.image|.mov|->     Image → pasteable pixels (NSImage); MOV → file URL; - → stdin bytes
       clip2copy setup                      Interactive setup wizard
       clip2copy config show                Show saved + system settings
       clip2copy config get <key>           Print one value (for scripts)
@@ -693,30 +698,42 @@ func cmdCopyFileURL(_ path: String) -> Int32 {
     return 0
 }
 
-func cmdCopyPNG(_ path: String) -> Int32 {
-    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
-        fputs("clip2copy: read failed: \(path)\n", stderr)
-        return 1
-    }
+func cmdCopyImage(_ img: NSImage, label: String) -> Int32 {
     let pb = NSPasteboard.general
     pb.clearContents()
-    if pb.setData(data, forType: .png) {
-        print("copied")
-        return 0
-    }
-    guard let img = NSImage(contentsOfFile: path) else {
-        fputs("clip2copy: decode failed: \(path)\n", stderr)
-        return 1
-    }
     guard pb.writeObjects([img]) else {
-        fputs("clip2copy: pasteboard write failed\n", stderr)
+        fputs("clip2copy: pasteboard write failed: \(label)\n", stderr)
         return 1
     }
     print("copied")
     return 0
 }
 
+func cmdCopyImagePath(_ path: String) -> Int32 {
+    guard let img = NSImage(contentsOfFile: path) else {
+        fputs("clip2copy: decode failed: \(path)\n", stderr)
+        return 1
+    }
+    return cmdCopyImage(img, label: path)
+}
+
+func cmdCopyStdin() -> Int32 {
+    let data = FileHandle.standardInput.readDataToEndOfFile()
+    guard !data.isEmpty else {
+        fputs("clip2copy: empty stdin\n", stderr)
+        return 1
+    }
+    guard let img = NSImage(data: data) else {
+        fputs("clip2copy: decode failed: stdin\n", stderr)
+        return 1
+    }
+    return cmdCopyImage(img, label: "stdin")
+}
+
 func cmdCopy(_ path: String) -> Int32 {
+    if path == "-" {
+        return cmdCopyStdin()
+    }
     let expanded = expandPath(path)
     guard FileManager.default.isReadableFile(atPath: expanded) else {
         fputs("clip2copy: not readable: \(expanded)\n", stderr)
@@ -725,12 +742,7 @@ func cmdCopy(_ path: String) -> Int32 {
     if isMoviePath(expanded) {
         return cmdCopyFileURL(expanded)
     }
-    let ext = (expanded as NSString).pathExtension.lowercased()
-    guard ext == "png" || ext.isEmpty else {
-        fputs("clip2copy: unsupported type: \(expanded)\n", stderr)
-        return 1
-    }
-    return cmdCopyPNG(expanded)
+    return cmdCopyImagePath(expanded)
 }
 
 func main() -> Int32 {
@@ -787,6 +799,9 @@ func main() -> Int32 {
         cmdStatus()
         return 0
     default:
+        if args[0] == "-" {
+            return cmdCopy("-")
+        }
         if args[0].hasPrefix("-") {
             printUsage()
             return 1

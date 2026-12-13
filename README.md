@@ -23,14 +23,15 @@
 | | macOS default | clip2copy |
 |---|---|---|
 | file on disk | yes | yes |
-| clipboard after save | no (Sequoia breaks osascript PNG) | yes (PNG image / MOV file URL) |
+| clipboard after save | no (Sequoia breaks osascript PNG) | yes (NSImage pixels / MOV file URL) |
 | rename on save | `Screenshot …` / `Screen Recording …` | optional `a1b2c3.png` / `a1b2c3.mov` (optional prefix) |
 | save folder | System Settings | wizard sets `com.apple.screencapture location` (shared) |
 
 ```bash
-# ⌘⇧4 → Screenshot ….png → optional rename → NSPasteboard PNG → ⌘V
+# ⌘⇧4 → Screenshot ….png → optional rename → NSImage pasteboard → ⌘V
 # ⌘⇧5 record → Screen Recording ….mov → optional a1b2c3.mov → file URL → ⌘V
 # fswatch watches the shared save folder
+# manual: clip2copy ./shot.webp | c2c ./shot.jpg | cat img | clip2copy -
 ```
 
 ## Issue
@@ -95,6 +96,9 @@ brew update && brew upgrade vdutts7/tap/clip2copy
 # ⌘⇧5 record then stop — watcher settles MOV; optional a1b2c3.mov + file-URL copy
 
 clip2copy ~/Downloads/a1b2c3.png
+clip2copy ./evidence.webp          # any NSImage-decodable still → pixels
+c2c ./evidence.webp                # short alias
+cat ./evidence.webp | clip2copy -  # stdin → pixels
 clip2copy ~/Downloads/a1b2c3.mov
 clip2copy status
 brew services list | rg clip2copy
