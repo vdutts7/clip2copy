@@ -31,7 +31,7 @@
 # ⌘⇧4 → Screenshot ….png → optional rename → NSImage pasteboard → ⌘V
 # ⌘⇧5 record → Screen Recording ….mov → optional a1b2c3.mov → file URL → ⌘V
 # fswatch watches the shared save folder
-# manual: clip2copy ./shot.webp | c2c ./shot.jpg | cat img | clip2copy -
+# manual: clip2copy ./shot.webp | cl2cp ./shot.jpg | cat img | clip2copy -
 ```
 
 ## Issue
@@ -97,7 +97,7 @@ brew update && brew upgrade vdutts7/tap/clip2copy
 
 clip2copy ~/Downloads/a1b2c3.png
 clip2copy ./evidence.webp          # any NSImage-decodable still → pixels
-c2c ./evidence.webp                # short alias
+cl2cp ./evidence.webp              # short alias (clip2copy)
 cat ./evidence.webp | clip2copy -  # stdin → pixels
 clip2copy ~/Downloads/a1b2c3.mov
 clip2copy status

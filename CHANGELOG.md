@@ -1,12 +1,18 @@
 # Changelog
 
+## v1.5.1
+
+### Changed
+
+- **Short alias.** `c2c` retired (too vague). Symlink is `cl2cp` (clip2copy).
+
 ## v1.5.0
 
 ### Added
 
 - **Pastable pixels for any NSImage-decodable still.** `clip2copy <path>` loads via `NSImage` → pasteboard (webp/jpeg/heic/png/…). No ext allowlist. No temp convert files.
 - **Stdin.** `clip2copy -` / pipe image bytes → same pixel path.
-- **Short alias.** `c2c` symlink (brew formula + `make install`).
+- **Short alias.** `c2c` symlink (brew formula + `make install`) — retired in 1.5.1 → `cl2cp`.
 
 ### Changed
 
