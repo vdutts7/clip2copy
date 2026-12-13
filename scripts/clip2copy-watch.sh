@@ -209,15 +209,16 @@ process_path() {
 
 scan_watch_dir() {
   local f now mtime age
+  local max_age="${1:-30}"
   now="$(/bin/date +%s)"
-  for f in "$WATCH"/Screenshot*.png(N.om[1,5]) \
-           "$WATCH"/Screen\ Shot*.png(N.om[1,5]) \
-           "$WATCH"/Screen\ Recording*.mov(N.om[1,5]) \
-           "$WATCH"/Screen\ Recording*.MOV(N.om[1,5]); do
+  for f in "$WATCH"/Screenshot*.png(N.om[1,8]) \
+           "$WATCH"/Screen\ Shot*.png(N.om[1,8]) \
+           "$WATCH"/Screen\ Recording*.mov(N.om[1,8]) \
+           "$WATCH"/Screen\ Recording*.MOV(N.om[1,8]); do
     [[ -f "$f" ]] || continue
     mtime="$(/usr/bin/stat -f%m "$f" 2>/dev/null || print -r -- 0)"
     age=$(( now - mtime ))
-    (( age >= 0 && age <= 30 )) || continue
+    (( age >= 0 && age <= max_age )) || continue
     process_path "$f"
   done
 }
@@ -225,12 +226,21 @@ scan_watch_dir() {
 MONITOR="${CLIP2COPY_FSWATCH_MONITOR:-kqueue_monitor}"
 print -u2 "clip2copy-watch: monitor=$MONITOR"
 
+# leftovers (today's Screenshot*.png sitting unrenamed) + kqueue miss
+scan_watch_dir 86400
+(
+  while true; do
+    sleep 2
+    scan_watch_dir 45
+  done
+) &
+
 "$FSWATCH" -m "$MONITOR" "$WATCH" | while read -r f; do
   # strip optional event flags if -x ever enabled
   f="${f%% *}"
   if [[ -f "$f" ]]; then
     process_path "$f"
   else
-    scan_watch_dir
+    scan_watch_dir 45
   fi
 done

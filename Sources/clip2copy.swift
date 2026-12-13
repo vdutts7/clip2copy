@@ -6,7 +6,7 @@ import Foundation
 /// Source: https://github.com/vdutts7/clip2copy
 /// License: MIT
 
-let VERSION = "1.5.1"
+let VERSION = "1.5.2"
 let AUTHOR = "vdutts7"
 let HOMEPAGE = "https://vd7.io"
 let REPO = "https://github.com/vdutts7/clip2copy"
@@ -698,10 +698,28 @@ func cmdCopyFileURL(_ path: String) -> Int32 {
     return 0
 }
 
-func cmdCopyImage(_ img: NSImage, label: String) -> Int32 {
+func pngData(from image: NSImage) -> Data? {
+    guard let tiff = image.tiffRepresentation,
+          let rep = NSBitmapImageRep(data: tiff) else { return nil }
+    return rep.representation(using: .png, properties: [:])
+}
+
+func cmdCopyImage(_ img: NSImage, label: String, pngOverride: Data? = nil) -> Int32 {
+    let png = pngOverride ?? pngData(from: img)
+    let item = NSPasteboardItem()
+    if let png {
+        item.setData(png, forType: .png)
+    }
+    if let tiff = img.tiffRepresentation {
+        item.setData(tiff, forType: .tiff)
+    }
+    guard !item.types.isEmpty else {
+        fputs("clip2copy: pasteboard write failed: \(label)\n", stderr)
+        return 1
+    }
     let pb = NSPasteboard.general
     pb.clearContents()
-    guard pb.writeObjects([img]) else {
+    guard pb.writeObjects([item]) else {
         fputs("clip2copy: pasteboard write failed: \(label)\n", stderr)
         return 1
     }
@@ -714,7 +732,12 @@ func cmdCopyImagePath(_ path: String) -> Int32 {
         fputs("clip2copy: decode failed: \(path)\n", stderr)
         return 1
     }
-    return cmdCopyImage(img, label: path)
+    let ext = (path as NSString).pathExtension.lowercased()
+    var pngOverride: Data?
+    if ext == "png" {
+        pngOverride = try? Data(contentsOf: URL(fileURLWithPath: path))
+    }
+    return cmdCopyImage(img, label: path, pngOverride: pngOverride)
 }
 
 func cmdCopyStdin() -> Int32 {

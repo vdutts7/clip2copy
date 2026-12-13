@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.5.2
+
+### Fixed
+
+- **Pasteable PNG.** `writeObjects([NSImage])` only advertised TIFF; Slack/Notes/etc. dropped paste. Stills now write `public.png` (+ TIFF). PNG files keep original bytes.
+- **Watcher missed Downloads captures.** kqueue often emits the dir, not the file, and never scanned on start. Startup backfill + 2s poll.
+
 ## v1.5.1
 
 ### Changed
